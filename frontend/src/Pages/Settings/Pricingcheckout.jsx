@@ -517,9 +517,6 @@ export default function PricingCheckout() {
         checkoutPlanId={checkoutPlanId}
         onUpgrade={(planId) => setCheckoutPlanId(planId)}
         onBack={() => (checkoutPlanId ? setCheckoutPlanId(null) : navigate(-1))}
-        checkout={checkout}
-        onUpgrade={() => setCheckout(true)}
-        onBack={() => checkout ? setCheckout(false) : navigate("/account-settings")}
       />
       {checkoutPlan && (
         <ActivationPanel

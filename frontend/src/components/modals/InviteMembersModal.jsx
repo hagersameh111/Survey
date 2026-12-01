@@ -1,8 +1,12 @@
 import { useEffect, useState } from "react";
 import { Copy, Mail, X } from "lucide-react";
 import { inviteMember } from "../../api/workspaces";
+import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 
 const InviteMembersModal = ({ open, onClose, workspaceId, workspaceName }) => {
+  const { activeWorkspaceId, activeWorkspace } = useWorkspace();
+  const targetWorkspaceId = workspaceId ?? activeWorkspaceId;
+  const targetWorkspaceName = workspaceName ?? activeWorkspace?.name;
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("member");
   const [submitting, setSubmitting] = useState(false);
@@ -30,11 +34,14 @@ const InviteMembersModal = ({ open, onClose, workspaceId, workspaceName }) => {
 
   const handleInvite = async (event) => {
     event.preventDefault();
-    if (!workspaceId) return;
+    if (!targetWorkspaceId) {
+      setError("Select a team workspace before inviting members.");
+      return;
+    }
     setSubmitting(true);
     setError("");
     try {
-      const invitation = await inviteMember(workspaceId, { email: email.trim(), role });
+      const invitation = await inviteMember(targetWorkspaceId, { email: email.trim(), role });
       setInvitationToken(invitation.invitationToken);
     } catch (invitationError) {
       setError(invitationError.response?.data?.message || "Could not create the invitation.");
@@ -57,7 +64,7 @@ const InviteMembersModal = ({ open, onClose, workspaceId, workspaceName }) => {
       <div className="my-auto w-full max-w-[420px] rounded-3xl bg-white shadow-xl">
         <div className="flex items-center justify-between p-6 pb-2">
           <h2 className="text-lg font-semibold text-text">
-            Invite to {workspaceName || "workspace"}
+            Invite to {targetWorkspaceName || "workspace"}
           </h2>
           <button type="button" onClick={onClose} aria-label="Close modal" className="text-text-muted transition hover:text-text">
             <X size={20} />

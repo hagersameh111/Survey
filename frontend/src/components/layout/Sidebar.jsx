@@ -154,7 +154,6 @@ const Sidebar = ({ folders, stats }) => {
         workspaceId={activeWorkspaceId}
         workspaceName={activeWorkspace?.name}
       />
-      <InviteMembersModal open={showInviteModal} onClose={() => setShowInviteModal(false)} />
       {showFolderModal && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowFolderModal(false); }}>
         <form onSubmit={handleCreateFolder} className="w-full max-w-md rounded-2xl bg-surface p-6 shadow-xl">
           <h2 className="text-lg font-semibold text-text">Create a folder</h2>

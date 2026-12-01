@@ -264,8 +264,6 @@ function MembersPage() {
       </>
     );
   }
-  const [inviteOpen, setInviteOpen] = useState(false);
-
   const seatsUsed = members.filter((member) => member.role !== "owner").length;
   const seatsTotal = PLAN_LIMITS[activeWorkspace?.plan]?.maxInvitedMembers ?? 0;
 
@@ -308,7 +306,6 @@ function MembersPage() {
         <PrimaryButton icon={UserPlus} onClick={() => setShowInviteModal(true)}>
           Invite members
         </PrimaryButton>
-        <PrimaryButton icon={UserPlus} onClick={() => setInviteOpen(true)}>Invite members</PrimaryButton>
 
         <div className="w-full sm:w-64">
           <div className="flex items-baseline justify-between text-sm">
@@ -431,7 +428,6 @@ function MembersPage() {
         workspaceId={activeWorkspaceId}
         workspaceName={activeWorkspace?.name}
       />
-      <InviteMembersModal open={inviteOpen} onClose={() => setInviteOpen(false)} />
     </>
   );
 }
