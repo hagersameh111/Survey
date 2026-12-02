@@ -27,7 +27,6 @@ import { useAuth } from "../../context/AuthContext";
 
 const NAV_ITEMS = [
   { id: "account", label: "Account settings" },
-  { id: "members", label: "Members" },
   { id: "billing", label: "Plan & billing" },
 ];
 
@@ -582,10 +581,19 @@ export default function OrganizationSettings() {
 
           <main className="min-w-0 flex-1 pb-12 md:pt-2">
             {page === "account" && <AccountSettingsPage />}
-            {page === "members" && <MembersPage />}
             {page === "billing" && <PlanBillingPage />}
           </main>
         </div>
+      </div>
+    </div>
+  );
+}
+
+export function WorkspaceMembers() {
+  return (
+    <div className="min-h-screen bg-white font-sans text-slate-800 antialiased">
+      <div className="mx-auto max-w-screen px-4 py-6 sm:px-6">
+        <MembersPage />
       </div>
     </div>
   );

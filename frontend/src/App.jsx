@@ -24,7 +24,7 @@ import UrlShortener from "./Pages/UrlShortener/UrlShortener.jsx";
 import FormBuilder from "./Pages/FormBuilder/FormBuilder.jsx";
 import PublicForm from "./Pages/PublicForm/PublicForm.jsx";
 import AcceptInvitation from "./Pages/AcceptInvitation/AcceptInvitation.jsx";
-import AccountSettings from "./Pages/Settings/AccountSettings.jsx";
+import AccountSettings, { WorkspaceMembers } from "./Pages/Settings/AccountSettings.jsx";
 import PricingCheckout from "./Pages/Settings/Pricingcheckout.jsx";
 import WorkspaceAdmin from "./Pages/Settings/Workspaceadmin.jsx";
 import { AuthProvider } from "./context/AuthContext.jsx";
@@ -65,6 +65,7 @@ const App = () => (
 
         <Route path="/responses" element={<Responses />} />
         <Route path="/shortener" element={<UrlShortener />} />
+        <Route path="/members" element={<WorkspaceMembers />} />
         <Route path="/account-settings" element={<AccountSettings />} />
         <Route path="/admin" element={<WorkspaceAdmin />} />
       </Route>

@@ -12,6 +12,7 @@ import logo from "/logo.png";
 const navLinks = [
   { title: "Forms", icon: FileText, path: "/dashboard" },
   { title: "Responses", icon: Users, path: "/responses" },
+  { title: "Members", icon: Users, path: "/members" },
   { title: "URL Links Shortener", icon: Link2, path: "/shortener" },
 ];
 

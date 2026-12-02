@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ChevronDown, Check, Briefcase, User, Plus } from "lucide-react";
+import { ChevronDown, ChevronRight, Check, Briefcase, User, Plus, Users } from "lucide-react";
 import { useWorkspace } from "../../../context/WorkspaceContext.jsx";
-import { createWorkspace } from "../../../api/workspaces";
+import { createWorkspace, getWorkspaceMembers } from "../../../api/workspaces";
 import { PLAN_LABELS } from "../../../config/plans.js";
 import { DEFAULT_FOLDER } from "../../../config/folders.js";
 
@@ -16,8 +16,36 @@ const WorkspaceDropdown = () => {
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState("");
   const [createdNotice, setCreatedNotice] = useState("");
+  const [expandedWorkspaceId, setExpandedWorkspaceId] = useState(null);
+  const [membersByWorkspace, setMembersByWorkspace] = useState({});
+  const [membersLoadingByWorkspace, setMembersLoadingByWorkspace] = useState({});
+  const [membersErrorsByWorkspace, setMembersErrorsByWorkspace] = useState({});
 
   const currentLabel = activeWorkspace ? activeWorkspace.name || "Untitled workspace" : "Personal";
+
+  const toggleWorkspaceMembers = async (workspaceId) => {
+    if (expandedWorkspaceId === workspaceId) {
+      setExpandedWorkspaceId(null);
+      return;
+    }
+
+    setExpandedWorkspaceId(workspaceId);
+    if (membersByWorkspace[workspaceId]) return;
+
+    setMembersLoadingByWorkspace((current) => ({ ...current, [workspaceId]: true }));
+    setMembersErrorsByWorkspace((current) => ({ ...current, [workspaceId]: "" }));
+    try {
+      const members = await getWorkspaceMembers(workspaceId);
+      setMembersByWorkspace((current) => ({ ...current, [workspaceId]: members }));
+    } catch (error) {
+      setMembersErrorsByWorkspace((current) => ({
+        ...current,
+        [workspaceId]: error.response?.data?.message || "Could not load workspace members.",
+      }));
+    } finally {
+      setMembersLoadingByWorkspace((current) => ({ ...current, [workspaceId]: false }));
+    }
+  };
 
   const handleCreateWorkspace = async (event) => {
     event.preventDefault();
@@ -75,29 +103,75 @@ const WorkspaceDropdown = () => {
               {!activeWorkspaceId && <Check size={16} />}
             </button>
 
-            {workspaces.map((workspace) => (
-              <button
-                key={workspace._id}
-                type="button"
-                onClick={() => {
-                  setActiveWorkspaceId(workspace._id);
-                  setIsOpen(false);
-                navigate("/dashboard/shared");
-                }}
-                className={`flex w-full items-center justify-between rounded-xl px-4 py-3 text-sm transition ${
-                  activeWorkspaceId === workspace._id
-                    ? "bg-primary-light font-semibold text-primary"
-                    : "text-text hover:bg-background"
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <Briefcase size={16} />
-                  <span>{workspace.name || "Untitled workspace"}</span>
-                  <span className="text-xs text-text-muted">{PLAN_LABELS[workspace.plan]}</span>
+            {workspaces.map((workspace) => {
+              const expanded = expandedWorkspaceId === workspace._id;
+              return (
+                <div key={workspace._id} className="rounded-xl">
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveWorkspaceId(workspace._id);
+                        setIsOpen(false);
+                        navigate("/dashboard/shared");
+                      }}
+                      className={`flex min-w-0 flex-1 items-center justify-between rounded-xl px-3 py-3 text-sm transition ${
+                        activeWorkspaceId === workspace._id
+                          ? "bg-primary-light font-semibold text-primary"
+                          : "text-text hover:bg-background"
+                      }`}
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <Briefcase size={16} className="shrink-0" />
+                        <span className="truncate">{workspace.name || "Untitled workspace"}</span>
+                        <span className="shrink-0 text-xs text-text-muted">{PLAN_LABELS[workspace.plan]}</span>
+                      </div>
+                      {activeWorkspaceId === workspace._id && <Check size={16} className="shrink-0" />}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`${expanded ? "Hide" : "Show"} members of ${workspace.name || "workspace"}`}
+                      aria-expanded={expanded}
+                      onClick={() => toggleWorkspaceMembers(workspace._id)}
+                      className="rounded-lg p-2 text-text-muted hover:bg-background hover:text-text"
+                    >
+                      <ChevronRight size={16} className={`transition-transform ${expanded ? "rotate-90" : ""}`} />
+                    </button>
+                  </div>
+                  {expanded && (
+                    <div className="mb-2 ml-4 border-l border-border py-1 pl-3">
+                      <p className="mb-2 flex items-center gap-2 px-2 text-xs font-semibold uppercase tracking-wide text-text-muted">
+                        <Users size={13} /> Members
+                      </p>
+                      {membersLoadingByWorkspace[workspace._id] ? (
+                        <p className="px-2 py-2 text-xs text-text-muted">Loading members…</p>
+                      ) : membersErrorsByWorkspace[workspace._id] ? (
+                        <p role="alert" className="px-2 py-2 text-xs text-red-600">{membersErrorsByWorkspace[workspace._id]}</p>
+                      ) : (
+                        <ul className="space-y-1">
+                          {(membersByWorkspace[workspace._id] || []).map((member) => {
+                            const name = `${member.user?.firstName || ""} ${member.user?.lastName || ""}`.trim() || member.user?.email || "Workspace member";
+                            return (
+                              <li key={member.membershipId} className="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs text-text-secondary">
+                                <span className="min-w-0 truncate">{name}</span>
+                                {member.role === "owner" ? (
+                                  <span className="shrink-0 rounded bg-primary-light px-1.5 py-0.5 font-semibold text-primary">Owner</span>
+                                ) : (
+                                  <span className="shrink-0 capitalize text-text-muted">{member.role}</span>
+                                )}
+                              </li>
+                            );
+                          })}
+                          {membersByWorkspace[workspace._id]?.length === 0 && (
+                            <li className="px-2 py-2 text-xs text-text-muted">No members found.</li>
+                          )}
+                        </ul>
+                      )}
+                    </div>
+                  )}
                 </div>
-                {activeWorkspaceId === workspace._id && <Check size={16} />}
-              </button>
-            ))}
+              );
+            })}
           </div>
 
           <div className="mt-3 border-t border-border pt-2">
