@@ -47,9 +47,16 @@ const validateFormId = (req, res, next) => {
   return next();
 };
 
-router.get("/", auth, getAll);
-router.get("/folders", auth, getFolders);
-router.get("/stats/responses", auth, getResponseStats);
+const validateWorkspaceQuery = (req, res, next) => {
+  if (req.query.workspaceId && !/^[a-f\d]{24}$/i.test(req.query.workspaceId)) {
+    return res.status(400).json({ success: false, message: "Invalid workspace ID" });
+  }
+  return next();
+};
+
+router.get("/", auth, validateWorkspaceQuery, getAll);
+router.get("/folders", auth, validateWorkspaceQuery, getFolders);
+router.get("/stats/responses", auth, validateWorkspaceQuery, getResponseStats);
 
 router.post(
   "/",

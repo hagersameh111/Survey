@@ -1,7 +1,7 @@
 import express from "express";
 import { z } from "zod";
 import { auth } from "../../middlewares/auth.middleware.js";
-import { create, list, redirect, update } from "./short-url.controller.js";
+import { create, list, redirect, update, remove } from "./short-url.controller.js";
 
 const router = express.Router();
 const createSchema = z.object({
@@ -21,9 +21,17 @@ const validate = (schema) => (req, res, next) => {
   return next();
 };
 
-router.get("/", auth, list);
-router.post("/", auth, validate(createSchema), create);
+const validateWorkspaceQuery = (req, res, next) => {
+  if (req.query.workspaceId && !/^[a-f\d]{24}$/i.test(req.query.workspaceId)) {
+    return res.status(400).json({ success: false, message: "Invalid workspace ID" });
+  }
+  return next();
+};
+
+router.get("/", auth, validateWorkspaceQuery, list);
+router.post("/", auth, validateWorkspaceQuery, validate(createSchema), create);
 router.patch("/:id", auth, validate(updateSchema), update);
+router.delete("/:id", auth, remove);
 
 export default router;
 

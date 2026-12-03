@@ -41,7 +41,11 @@ export const create = async (req, res) => {
 
 export const list = async (req, res) => {
   try {
-    const workspaces = await listWorkspacesForUser(req.user.id);
+    const scope = req.query.scope;
+    if (scope && !["owned", "member"].includes(scope)) {
+      return res.status(400).json({ success: false, message: "Invalid workspace scope" });
+    }
+    const workspaces = await listWorkspacesForUser(req.user.id, scope);
 
     return res.status(200).json({ success: true, data: workspaces });
   } catch (error) {

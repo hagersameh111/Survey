@@ -7,8 +7,8 @@ export const createWorkspace = async ({ name, plan }) => {
   return data.data;
 };
 
-export const getWorkspaces = async (signal) => {
-  const { data } = await api.get("/workspaces", { signal });
+export const getWorkspaces = async (signal, scope) => {
+  const { data } = await api.get("/workspaces", { signal, params: { scope } });
   return data.data;
 };
 

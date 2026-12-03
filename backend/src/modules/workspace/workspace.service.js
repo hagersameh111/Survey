@@ -58,14 +58,28 @@ export const createWorkspace = async (userId, { name, plan }) => {
   });
 };
 
-export const listWorkspacesForUser = async (userId) => {
+export const listWorkspacesForUser = async (userId, scope) => {
   const memberships = await Membership.find({ user: userId, status: "active" }).lean();
   const workspaceIds = memberships.map((membership) => membership.workspace);
 
-  const [workspaces, subscriptions] = await Promise.all([
+  const [allWorkspaces, subscriptions] = await Promise.all([
     Workspace.find({ _id: { $in: workspaceIds } }).lean(),
     Subscription.find({ workspace: { $in: workspaceIds } }).select("workspace status").lean(),
   ]);
+  const workspaces = allWorkspaces.filter((workspace) => {
+    const owned = String(workspace.owner) === String(userId);
+    return scope === "owned" ? owned : scope === "member" ? !owned : true;
+  });
+  const ownerIds = [...new Set(workspaces.map((workspace) => String(workspace.owner)))];
+  const [owners, memberCounts] = await Promise.all([
+    User.find({ _id: { $in: ownerIds } }).select("firstName lastName email avatar").lean(),
+    Membership.aggregate([
+      { $match: { workspace: { $in: workspaces.map((workspace) => workspace._id) }, status: "active" } },
+      { $group: { _id: "$workspace", count: { $sum: 1 } } },
+    ]),
+  ]);
+  const ownerById = new Map(owners.map((owner) => [String(owner._id), owner]));
+  const memberCountByWorkspace = new Map(memberCounts.map(({ _id, count }) => [String(_id), count]));
   const membershipByWorkspace = new Map(
     memberships.map((membership) => [String(membership.workspace), membership])
   );
@@ -77,6 +91,8 @@ export const listWorkspacesForUser = async (userId) => {
     ...workspace,
     role: membershipByWorkspace.get(String(workspace._id))?.role,
     subscriptionStatus: subscriptionByWorkspace.get(String(workspace._id)),
+    ownerInfo: ownerById.get(String(workspace.owner)) || null,
+    memberCount: memberCountByWorkspace.get(String(workspace._id)) || 0,
   }));
 };
 

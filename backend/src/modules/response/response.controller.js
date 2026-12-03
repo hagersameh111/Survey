@@ -26,7 +26,8 @@ export const list = async (req, res) => {
     const result = await listResponsesForForm(
       req.params.formId,
       req.user.id,
-      req.responseListQuery
+      req.responseListQuery,
+      req.responseListQuery.workspaceId
     );
 
     return res.status(200).json({
@@ -44,7 +45,8 @@ export const getById = async (req, res) => {
     const response = await getResponseForForm(
       req.params.formId,
       req.params.responseId,
-      req.user.id
+      req.user.id,
+      req.query.workspaceId
     );
 
     return res.status(200).json({
@@ -58,7 +60,7 @@ export const getById = async (req, res) => {
 
 export const exportAll = async (req, res) => {
   try {
-    const data = await exportResponsesForForm(req.params.formId, req.user.id);
+    const data = await exportResponsesForForm(req.params.formId, req.user.id, req.query.workspaceId);
     return res.status(200).json({ success: true, data });
   } catch (error) {
     return handleReadError(res, error, "Export responses");

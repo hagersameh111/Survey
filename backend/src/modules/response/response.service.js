@@ -25,9 +25,12 @@ const createServiceError = (message, statusCode) => {
   return error;
 };
 
-const getOwnedForm = async (formId, ownerId) => {
+const getOwnedForm = async (formId, ownerId, workspaceId) => {
   try {
-    return await getFormById(formId, ownerId);
+    const form = await getFormById(formId, ownerId);
+    if (workspaceId === "personal" && form.workspace) throw createServiceError("Form not found", 404);
+    if (workspaceId && workspaceId !== "personal" && String(form.workspace || "") !== workspaceId) throw createServiceError("Form not found", 404);
+    return form;
   } catch (error) {
     if (error.message === "Form not found") {
       throw createServiceError("Form not found", 404);
@@ -79,8 +82,8 @@ const toResponseDetailDto = (response) => {
   return result;
 };
 
-export const listResponsesForForm = async (formId, ownerId, { page, limit, sort }) => {
-  const form = await getOwnedForm(formId, ownerId);
+export const listResponsesForForm = async (formId, ownerId, { page, limit, sort }, workspaceId) => {
+  const form = await getOwnedForm(formId, ownerId, workspaceId);
   const filter = { form: form._id };
   const direction = sort === "asc" ? 1 : -1;
   const skip = (page - 1) * limit;
@@ -105,8 +108,8 @@ export const listResponsesForForm = async (formId, ownerId, { page, limit, sort 
   };
 };
 
-export const getResponseForForm = async (formId, responseId, ownerId) => {
-  const form = await getOwnedForm(formId, ownerId);
+export const getResponseForForm = async (formId, responseId, ownerId, workspaceId) => {
+  const form = await getOwnedForm(formId, ownerId, workspaceId);
   const response = await Response.findOne({ _id: responseId, form: form._id })
     .select("_id submittedAt participantInfo participant answers finalRating");
 
@@ -135,8 +138,8 @@ export const getResponseForForm = async (formId, responseId, ownerId) => {
   return result;
 };
 
-export const exportResponsesForForm = async (formId, ownerId) => {
-  const form = await getOwnedForm(formId, ownerId);
+export const exportResponsesForForm = async (formId, ownerId, workspaceId) => {
+  const form = await getOwnedForm(formId, ownerId, workspaceId);
   const responses = await Response.find({ form: form._id }).sort({ submittedAt: 1, _id: 1 });
   const orderedBlocks = [...(form.pages || [])].sort((a, b) => a.order - b.order).flatMap((page) => [...(page.blocks || [])].sort((a, b) => a.order - b.order));
   const labels = new Map(orderedBlocks.map((block) => [String(block._id), {

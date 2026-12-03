@@ -1,4 +1,4 @@
-import { ArrowLeftRight, ArrowRight, Link2 } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, Link2, Trash2 } from "lucide-react";
 import ShortUrlInput from "./ShortUrlInput";
 import ExpirationPicker from "./ExpirationPicker";
 import QRCodeButton from "./QRCodeButton";
@@ -15,6 +15,7 @@ const RowLayout = ({
   onSwap,
   onQr,
   onSave,
+  onDelete,
   busy = false,
 }) => {
   const hasShort = Boolean(row.shortUrl);
@@ -56,6 +57,7 @@ const RowLayout = ({
 
       <QRCodeButton disabled={!hasShort} onClick={onQr} />
       <SaveButton disabled={!hasShort} onClick={onSave} />
+      {onDelete && <button type="button" onClick={onDelete} disabled={busy} aria-label="Delete short link" title="Delete short link" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-red-600 hover:bg-red-50 disabled:opacity-50"><Trash2 size={18} /></button>}
     </div>
   );
 };

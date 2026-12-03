@@ -8,6 +8,7 @@ import ResponseDetailModal from "./components/ResponseDetailModal";
 import { FILTERS, matchesSearch } from "./responseFilters";
 import downloadCsv from "./downloadCsv";
 import { getForm, getForms, getResponse, getResponseExport, getResponses } from "../../api/forms";
+import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 
 const RESPONSE_LIMIT = 25;
 const dateLabel = (date) => date ? new Date(date).toLocaleDateString() : "—";
@@ -27,19 +28,24 @@ const Responses = () => {
   const [exporting, setExporting] = useState(false);
   const [pagination, setPagination] = useState({ page: 1, limit: RESPONSE_LIMIT, total: 0, totalPages: 0 });
   const [responsePage, setResponsePage] = useState(1);
+  const { activeWorkspaceId } = useWorkspace();
 
   useEffect(() => setResponsePage(1), [formId]);
 
   useEffect(() => {
     let cancelled = false;
+    setResponses([]);
+    setSelected(null);
     setLoading(true);
     setError("");
     const load = async () => {
-      const forms = formId ? [await getForm(formId)] : await getForms({ sort: "updated_at", order: "desc" });
+      const forms = formId ? [await getForm(formId)] : await getForms({ sort: "updated_at", order: "desc", workspaceId: activeWorkspaceId });
+      if (activeWorkspaceId && forms.some((form) => String(form.workspace || "") !== activeWorkspaceId)) throw new Error("This form is not in the active workspace.");
       const groups = await Promise.all(forms.map(async (form) => {
-        const result = await getResponses(form.id || form._id, { page: formId ? responsePage : 1, limit: RESPONSE_LIMIT, sort: "desc" });
+        const workspaceScope = activeWorkspaceId || "personal";
+        const result = await getResponses(form.id || form._id, { page: formId ? responsePage : 1, limit: RESPONSE_LIMIT, sort: "desc", workspaceId: workspaceScope });
         const items = await Promise.all((result.data || []).map(async (response) => {
-          const detail = await getResponse(form.id || form._id, response.responseId);
+          const detail = await getResponse(form.id || form._id, response.responseId, workspaceScope);
           const answerEntries = [...(detail.participantInfo || []), ...(detail.answers || [])];
           const participant = answerEntries.find((answer) => /name/i.test(answer.question || ""));
           const email = answerEntries.find((answer) => /email/i.test(answer.question || ""));
@@ -71,7 +77,7 @@ const Responses = () => {
       .catch((e) => { if (!cancelled) setError(e.response?.data?.message || e.message || "Could not load responses."); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [formId, responsePage]);
+  }, [formId, responsePage, activeWorkspaceId]);
 
   const counts = useMemo(() => Object.fromEntries(FILTERS.map((f) => [f.id, responses.filter(f.test).length])), [responses]);
   const filter = FILTERS.find((f) => f.id === activeId) ?? FILTERS[0];
@@ -84,7 +90,7 @@ const Responses = () => {
     setSelected({ ...response, loading: true });
     try {
       const [detail, form] = await Promise.all([
-        getResponse(response.formId, response.responseId),
+        getResponse(response.formId, response.responseId, activeWorkspaceId || "personal"),
         response.form?.pages ? Promise.resolve(response.form) : getForm(response.formId),
       ]);
       const labels = new Map((form.pages || []).flatMap((page) => (page.blocks || []).map((block) => [String(block._id), block.data?.question || block.data?.text || "Response"])).filter(([id]) => id));
@@ -105,10 +111,11 @@ const Responses = () => {
     setExportError("");
     setExporting(true);
     try {
-      const forms = formId ? [await getForm(formId)] : await getForms({ sort: "updated_at", order: "desc" });
+      const forms = formId ? [await getForm(formId)] : await getForms({ sort: "updated_at", order: "desc", workspaceId: activeWorkspaceId });
+      if (activeWorkspaceId && forms.some((form) => String(form.workspace || "") !== activeWorkspaceId)) throw new Error("This form is not in the active workspace.");
       const grouped = await Promise.all(forms.map(async (form) => ({
         form,
-        data: await getResponseExport(form.id || form._id),
+        data: await getResponseExport(form.id || form._id, activeWorkspaceId || "personal"),
       })));
       const questions = grouped.flatMap(({ form, data }) => data.questions.map((question) => ({
         key: `${form.id || form._id}:${question.questionId}`,

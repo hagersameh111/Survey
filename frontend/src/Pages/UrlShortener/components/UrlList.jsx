@@ -5,7 +5,8 @@ import FileRow from "./FileRow";
 import AddNewButton from "./AddNewButton";
 import AddNewMenu from "./AddNewMenu";
 import QRModal from "./QRModal"; // your existing modal, unchanged
-import { createShortUrl, getShortUrls, updateShortUrl } from "../../../api/forms";
+import { createShortUrl, deleteShortUrl, getShortUrls, updateShortUrl } from "../../../api/forms";
+import { useWorkspace } from "../../../context/WorkspaceContext.jsx";
 
 const newId = () => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
 const shortUrlOrigin = new URL(import.meta.env.VITE_API_URL || window.location.origin, window.location.origin).origin;
@@ -33,10 +34,12 @@ const UrlList = ({ search = "", sort = "recent", statusFilter = "all" }) => {
   const [notice, setNotice] = useState("");
   const [busyId, setBusyId] = useState(null);
   const menuRef = useRef(null);
+  const { activeWorkspaceId } = useWorkspace();
 
   useEffect(() => {
     let cancelled = false;
-    getShortUrls().then((items) => {
+    setRows([]);
+    getShortUrls(activeWorkspaceId).then((items) => {
       if (cancelled) return;
       const saved = items.map((item) => ({
         id: item.id,
@@ -54,7 +57,7 @@ const UrlList = ({ search = "", sort = "recent", statusFilter = "all" }) => {
       setRows([...saved, createRow("url"), createRow("file")]);
     }).catch((requestError) => { if (!cancelled) setError(requestError.response?.data?.message || "Could not load saved links."); });
     return () => { cancelled = true; };
-  }, []);
+  }, [activeWorkspaceId]);
 
   // Close the Add New menu on outside click / Esc
   useEffect(() => {
@@ -107,11 +110,23 @@ const UrlList = ({ search = "", sort = "recent", statusFilter = "all" }) => {
         if (!["http:", "https:"].includes(parsed.protocol)) throw new Error("URL must start with http:// or https://.");
         payload = { url: parsed.href, ...(row.expirationEnabled && row.expiration ? { expiresAt: new Date(`${row.expiration}T23:59:59.999Z`).toISOString() } : {}) };
       }
-      const created = await createShortUrl(payload);
+      const created = await createShortUrl(payload, activeWorkspaceId);
       update(row.id, { backendId: created.id, shortUrl: `${shortUrlOrigin}/s/${created.code}`, active: true, createdAt: new Date(created.createdAt).getTime(), fileName: created.fileName });
       setNotice("Short link created.");
     } catch (requestError) {
       setError(requestError.response?.data?.message || requestError.message || "Could not create the short link.");
+    } finally { setBusyId(null); }
+  };
+
+  const handleDelete = async (row) => {
+    if (!row.backendId || !window.confirm("Delete this short link? This will not delete its destination form or responses.")) return;
+    setError(""); setNotice(""); setBusyId(row.id);
+    try {
+      await deleteShortUrl(row.backendId);
+      setRows((previous) => previous.filter((item) => item.id !== row.id));
+      setNotice("Short link deleted.");
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || "Could not delete the short link.");
     } finally { setBusyId(null); }
   };
 
@@ -167,6 +182,8 @@ const UrlList = ({ search = "", sort = "recent", statusFilter = "all" }) => {
               busy={busyId === row.id}
               onQr={() => setQrUrl(row.shortUrl)}
               onSave={() => handleSave(row)}
+              onDelete={row.backendId ? () => handleDelete(row) : undefined}
+              deleting={busyId === row.id}
             />
           );
         })}

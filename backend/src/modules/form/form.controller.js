@@ -18,10 +18,17 @@ import {
 } from "./form.service.js";
 import Form from "./form.model.js";
 import Response from "../response/response.model.js";
+import { hasActiveWorkspaceAccess } from "../workspace/workspace.service.js";
 
 export const getFolders = async (req, res) => {
   try {
-    const forms = await Form.find({ owner: req.user.id, visibility: "private" }).select("folder status").lean();
+    const filter = req.query.workspaceId
+      ? { workspace: req.query.workspaceId, visibility: "shared" }
+      : { owner: req.user.id, visibility: "private" };
+    if (req.query.workspaceId && !(await hasActiveWorkspaceAccess(req.query.workspaceId, req.user.id))) {
+      return res.status(404).json({ success: false, message: "Workspace not found" });
+    }
+    const forms = await Form.find(filter).select("folder status").lean();
     const counts = new Map();
     forms.forEach(({ folder }) => counts.set(folder || "my-workspace", (counts.get(folder || "my-workspace") || 0) + 1));
     const slugs = new Set(["my-workspace", "drafts", ...counts.keys()]);
@@ -41,7 +48,13 @@ export const getFolders = async (req, res) => {
 
 export const getResponseStats = async (req, res) => {
   try {
-    const forms = await Form.find({ owner: req.user.id, visibility: "private" }).select("_id").lean();
+    const filter = req.query.workspaceId
+      ? { workspace: req.query.workspaceId, visibility: "shared" }
+      : { owner: req.user.id, visibility: "private" };
+    if (req.query.workspaceId && !(await hasActiveWorkspaceAccess(req.query.workspaceId, req.user.id))) {
+      return res.status(404).json({ success: false, message: "Workspace not found" });
+    }
+    const forms = await Form.find(filter).select("_id").lean();
     const collected = await Response.countDocuments({ form: { $in: forms.map((form) => form._id) } });
     return res.status(200).json({ success: true, data: { collected, limit: 100 } });
   } catch (error) {

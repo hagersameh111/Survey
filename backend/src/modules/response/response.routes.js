@@ -60,6 +60,13 @@ const validateResponseListQuery = (req, res, next) => {
   return next();
 };
 
+const validateWorkspaceQuery = (req, res, next) => {
+  if (req.query.workspaceId && req.query.workspaceId !== "personal" && !/^[a-f\d]{24}$/i.test(req.query.workspaceId)) {
+    return res.status(400).json({ success: false, message: "Invalid workspace ID" });
+  }
+  return next();
+};
+
 const readParticipantToken = (req, _res, next) => {
   req.participantToken = req.get("X-Participant-Token");
   return next();
@@ -77,6 +84,7 @@ router.get(
   "/:formId/responses/export",
   auth,
   validateFormId,
+  validateWorkspaceQuery,
   exportAll
 );
 
@@ -93,6 +101,7 @@ router.get(
   "/:formId/responses",
   auth,
   validateFormId,
+  validateWorkspaceQuery,
   validateResponseListQuery,
   list
 );
@@ -101,6 +110,7 @@ router.get(
   "/:formId/responses/:responseId",
   auth,
   validateFormId,
+  validateWorkspaceQuery,
   validateResponseId,
   getById
 );

@@ -114,6 +114,41 @@ describe("Workspace API", () => {
       .expect(404);
   });
 
+  it("returns mutually exclusive owned and joined workspace lists with owner and member metadata", async () => {
+    const owner = await makeUser("scope-owner@example.test", { firstName: "Rana", lastName: "Owner" });
+    const member = await makeUser("scope-member@example.test");
+    const token = makeJwt(member._id);
+    const owned = await request(app)
+      .post("/api/v1/workspaces")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ name: "Member's own space", plan: "premium" })
+      .expect(201);
+    const invitedWorkspace = await request(app)
+      .post("/api/v1/workspaces")
+      .set("Authorization", `Bearer ${makeJwt(owner._id)}`)
+      .send({ name: "Joined space", plan: "premium" })
+      .expect(201);
+    await Membership.create({ workspace: invitedWorkspace.body.data._id, user: member._id, role: "admin", status: "active" });
+
+    const ownedResult = await request(app)
+      .get("/api/v1/workspaces?scope=owned")
+      .set("Authorization", `Bearer ${token}`)
+      .expect(200);
+    const joinedResult = await request(app)
+      .get("/api/v1/workspaces?scope=member")
+      .set("Authorization", `Bearer ${token}`)
+      .expect(200);
+
+    expect(ownedResult.body.data.map((workspace) => workspace._id)).toEqual([owned.body.data._id]);
+    expect(joinedResult.body.data).toHaveLength(1);
+    expect(joinedResult.body.data[0]).toMatchObject({
+      _id: invitedWorkspace.body.data._id,
+      role: "admin",
+      ownerInfo: { firstName: "Rana", lastName: "Owner", email: owner.email },
+      memberCount: 2,
+    });
+  });
+
   it("only lets the owner or an admin remove a member, and never the owner themselves", async () => {
     const owner = await makeUser("owner4@example.test");
     const member = await makeUser("member4@example.test");

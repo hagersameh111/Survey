@@ -45,7 +45,7 @@ const FolderPage = () => {
   const { forms, loading, error, refetch } = useForms(
     isSharedTab
       ? { workspaceId: activeWorkspaceId, sort: sort.value, order: sort.order }
-      : { folder: folderSlug, sort: sort.value, order: sort.order }
+      : { folder: folderSlug, sort: sort.value, order: sort.order, workspaceId: activeWorkspaceId }
   );
 
   const run = async (fn, id) => {

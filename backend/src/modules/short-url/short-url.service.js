@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import mongoose from "mongoose";
 import ShortUrl from "./short-url.model.js";
+import { hasActiveWorkspaceAccess } from "../workspace/workspace.service.js";
 
 const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 const code = () => randomBytes(6).toString("base64url");
@@ -21,9 +22,16 @@ const dto = (entry) => ({
   createdAt: entry.createdAt,
 });
 
-export const listShortUrls = async (owner) => (await ShortUrl.find({ owner }).sort({ createdAt: -1 })).map(dto);
+const workspaceFilter = async (owner, workspaceId) => {
+  if (!workspaceId) return { owner, workspace: null };
+  if (!mongoose.isValidObjectId(workspaceId) || !(await hasActiveWorkspaceAccess(workspaceId, owner))) throw fail("Workspace not found", 404);
+  return { workspace: workspaceId };
+};
 
-export const createShortUrl = async (owner, body) => {
+export const listShortUrls = async (owner, workspaceId) => (await ShortUrl.find(await workspaceFilter(owner, workspaceId)).sort({ createdAt: -1 })).map(dto);
+
+export const createShortUrl = async (owner, body, workspaceId) => {
+  const scope = await workspaceFilter(owner, workspaceId);
   const expiresAt = body.expiresAt ? new Date(body.expiresAt) : null;
   if (expiresAt && (!Number.isFinite(expiresAt.getTime()) || expiresAt <= new Date())) throw fail("Expiration must be a future date");
   const isFile = Boolean(body.file);
@@ -47,7 +55,7 @@ export const createShortUrl = async (owner, body) => {
 
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
-      const entry = await ShortUrl.create({ owner, code: code(), originalUrl, fileName, fileType, fileData, active: true, expiresAt });
+      const entry = await ShortUrl.create({ owner, workspace: scope.workspace || null, code: code(), originalUrl, fileName, fileType, fileData, active: true, expiresAt });
       return dto(entry);
     } catch (error) {
       if (error.code !== 11000) throw error;
@@ -68,9 +76,23 @@ export const updateShortUrl = async (owner, id, changes) => {
       updates.expiresAt = date;
     }
   }
-  const entry = await ShortUrl.findOneAndUpdate({ _id: id, owner }, { $set: updates }, { new: true, runValidators: true });
+  const entry = await ShortUrl.findOne({ _id: id });
+  if (entry?.workspace && !(await hasActiveWorkspaceAccess(entry.workspace, owner))) throw fail("Short URL not found", 404);
+  const updated = await ShortUrl.findOneAndUpdate({ _id: id, ...(entry?.workspace ? { workspace: entry.workspace } : { owner }) }, { $set: updates }, { new: true, runValidators: true });
+  if (!updated) throw fail("Short URL not found", 404);
+  return dto(updated);
+};
+
+export const deleteShortUrl = async (owner, id) => {
+  if (!mongoose.isValidObjectId(id)) throw fail("Invalid short URL ID");
+  const entry = await ShortUrl.findById(id);
   if (!entry) throw fail("Short URL not found", 404);
-  return dto(entry);
+  if (entry.workspace) {
+    if (!(await hasActiveWorkspaceAccess(entry.workspace, owner))) throw fail("Short URL not found", 404);
+    await ShortUrl.deleteOne({ _id: id, workspace: entry.workspace });
+  } else {
+    await ShortUrl.deleteOne({ _id: id, owner });
+  }
 };
 
 export const resolveShortUrl = async (codeValue) => {

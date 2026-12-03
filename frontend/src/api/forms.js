@@ -59,6 +59,8 @@ const normalizeForm = (f) => {
     title: f.title ?? f.name ?? "Untitled form",
     status,
     folder: f.folder ?? "my-workspace",
+    workspace: f.workspace ? String(f.workspace._id || f.workspace) : null,
+    visibility: f.visibility ?? "private",
     responsesCount: f.responsesCount ?? f.responses_count ?? f.responses ?? 0,
     createdAt: f.createdAt ?? f.created_at,
     updatedAt: f.updatedAt ?? f.updated_at,
@@ -66,8 +68,8 @@ const normalizeForm = (f) => {
   };
 };
 
-export const getFolders = async (signal) => {
-  const { data } = await api.get("/forms/folders", { signal });
+export const getFolders = async (signal, workspaceId) => {
+  const { data } = await api.get("/forms/folders", { signal, params: { workspaceId } });
   return (data.data ?? []).map((f) => ({
     id: f.id ?? f._id,
     slug: f.slug,
@@ -82,8 +84,8 @@ export const getForms = async ({ folder, sort, order, workspaceId }, signal) => 
   return (data.data ?? []).map(normalizeForm);
 };
 
-export const getResponseStats = async (signal) => {
-  const { data } = await api.get("/forms/stats/responses", { signal });
+export const getResponseStats = async (signal, workspaceId) => {
+  const { data } = await api.get("/forms/stats/responses", { signal, params: { workspaceId } });
   return data.data;
 };
 
@@ -136,18 +138,18 @@ export const getResponses = async (formId, params = {}) => {
   return data;
 };
 
-export const getResponseExport = async (formId) => {
-  const { data } = await api.get(`/forms/${formId}/responses/export`);
+export const getResponseExport = async (formId, workspaceId) => {
+  const { data } = await api.get(`/forms/${formId}/responses/export`, { params: { workspaceId } });
   return data.data;
 };
 
-export const getShortUrls = async () => {
-  const { data } = await api.get("/short-urls");
+export const getShortUrls = async (workspaceId) => {
+  const { data } = await api.get("/short-urls", { params: { workspaceId } });
   return data.data;
 };
 
-export const createShortUrl = async (payload) => {
-  const { data } = await api.post("/short-urls", payload);
+export const createShortUrl = async (payload, workspaceId) => {
+  const { data } = await api.post("/short-urls", payload, { params: { workspaceId } });
   return data.data;
 };
 
@@ -156,7 +158,11 @@ export const updateShortUrl = async (id, changes) => {
   return data.data;
 };
 
-export const getResponse = async (formId, responseId) => {
-  const { data } = await api.get(`/forms/${formId}/responses/${responseId}`);
+export const deleteShortUrl = async (id) => {
+  await api.delete(`/short-urls/${id}`);
+};
+
+export const getResponse = async (formId, responseId, workspaceId) => {
+  const { data } = await api.get(`/forms/${formId}/responses/${responseId}`, { params: { workspaceId } });
   return data.data;
 };

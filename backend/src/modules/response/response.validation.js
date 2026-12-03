@@ -26,6 +26,7 @@ export const responseListQuerySchema = z
     page: positiveDecimalIntegerQuery(1000, 1),
     limit: positiveDecimalIntegerQuery(100, 25),
     sort: z.enum(["asc", "desc"]).default("desc"),
+    workspaceId: z.union([z.literal("personal"), z.string().regex(/^[a-f\d]{24}$/i, "Invalid workspace ID")]).optional(),
   })
   .strict();
 

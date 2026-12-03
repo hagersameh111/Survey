@@ -9,6 +9,7 @@ import WelcomeSidebar from "./Builder/Features/Welcome/components/WelcomeSidebar
 import FinishSidebar from "./Builder/Features/Finish/FinishSidebar";
 import PublicForm from "../PublicForm/PublicForm";
 import { closeForm, createForm, getForm, pauseForm, publishForm, reopenForm, resumeForm, saveFormBuilder, updateForm, updateFormAccess, updateFormIdentityMode } from "../../api/forms";
+import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 
 const pageDefaults = {
   welcome: { title: "Welcome Page", description: "", buttonText: "Start Now", config: { timeEnabled: true, time: "00 : 10 : 00", contactEnabled: true, contactEmail: "", contactDescription: "" } },
@@ -172,10 +173,11 @@ const FormBuilder = () => {
     country: { enabled: false, required: false }, city: { enabled: false, required: false }, gender: { enabled: false, required: false }, customised: { enabled: false, required: false, question: "Description" },
   });
   const [searchParams, setSearchParams] = useSearchParams();
+  const { activeWorkspaceId } = useWorkspace();
   const [formId, setFormId] = useState(searchParams.get("formId") || pathFormId || null);
   const [folder, setFolder] = useState(searchParams.get("folder") || "my-workspace");
-  const [creationVisibility] = useState(searchParams.get("visibility") === "shared" ? "shared" : "private");
-  const [creationWorkspaceId] = useState(searchParams.get("workspaceId") || null);
+  const [creationVisibility] = useState(searchParams.get("visibility") === "shared" || activeWorkspaceId ? "shared" : "private");
+  const [creationWorkspaceId] = useState(searchParams.get("workspaceId") || activeWorkspaceId || null);
   const [selectedQuestionId, setSelectedQuestionId] = useState(null);
   const [savedPages, setSavedPages] = useState([]);
   const [isLoading, setIsLoading] = useState(Boolean(searchParams.get("formId")));

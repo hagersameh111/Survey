@@ -45,13 +45,14 @@ const FileInput = ({ file, onChange }) => {
   );
 };
 
-const FileRow = ({ row, onChange, onSwap, onShorten, onQr, onSave, busy }) => (
+const FileRow = ({ row, onChange, onSwap, onShorten, onQr, onSave, onDelete, busy }) => (
   <RowLayout
     row={row}
     onChange={onChange}
     onSwap={onSwap}
     onQr={onQr}
     onSave={onSave}
+    onDelete={onDelete}
     source={<FileInput file={row.file || (row.fileName ? { name: row.fileName } : null)} onChange={(file) => onChange({ file })} />}
     actionLabel="Generate URL"
     actionDisabled={!row.file}
