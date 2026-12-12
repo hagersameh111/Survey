@@ -2,6 +2,8 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import "./App.css";
 import { WorkspaceProvider } from "./context/WorkspaceContext.jsx";
 
+import HomePage from "./Pages/Home/HomePage.jsx";
+
 // 1. Auth & Layout Imports
 import AuthLayout from "./Pages/Auth/AuthLayout.jsx";
 import Login from "./Pages/Auth/Login.jsx";
@@ -40,9 +42,9 @@ const App = () => (
   <AuthProvider>
     <BrowserRouter>
       <Routes>
+        <Route path="/" element={<HomePage />} />
       {/* Authentication Routes wrapped in split-screen AuthLayout */}
       <Route element={<AuthLayout />}>
-        <Route path="/" element={<Login />} />
         <Route path="/login" element={<Login />} />
         <Route path="/signup" element={<SignUp />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />

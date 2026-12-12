@@ -1,6 +1,6 @@
 import { Link, NavLink } from "react-router-dom";
 import { Copy, Eye } from "lucide-react";
-import logo from "/logo.png";
+import logo from "/logoform.png";
 import PublishModal from "../../Components/PublishModal";
 import { useAuth } from "../../../../context/AuthContext";
 
@@ -42,7 +42,7 @@ const BuilderNavbar = ({ onSave, onPreview, onDuplicate, onPublish, onCloseForm,
               Publish form
             </button>}
             {status === "published" && <>
-              <button type="button" onClick={onPauseForm} disabled={isSaving} className="rounded-xl border border-amber-300 bg-amber-50 px-5 py-3 font-medium text-amber-800 transition hover:bg-amber-100 disabled:opacity-60">Pause survey</button>
+              <button type="button" onClick={onPauseForm} disabled={isSaving} className="rounded-xl border border-red-700 bg-red-600 px-7 py-4 text-base font-semibold text-white shadow-sm transition hover:bg-red-700 active:bg-red-800 disabled:cursor-not-allowed disabled:bg-red-300">Pause survey</button>
               <button type="button" onClick={onCloseForm} disabled={isSaving} className="rounded-xl border border-red-300 bg-red-50 px-5 py-3 font-medium text-red-700 transition hover:bg-red-100 disabled:opacity-60">Close form</button>
             </>}
             {status === "paused" && <button type="button" onClick={onResumeForm} disabled={isSaving} className="rounded-xl bg-primary px-5 py-3 font-medium text-white transition hover:bg-primary-hover disabled:opacity-60">Resume survey</button>}

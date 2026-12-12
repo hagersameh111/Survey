@@ -6,15 +6,23 @@ import {
   Search,
   Globe,
   Check,
+  Copy,
+  KeyRound,
+  Pause,
+  Play,
+  RefreshCw,
+  Trash2,
 } from "lucide-react";
 import { Link } from "react-router-dom";
-import { getCurrentUser } from "../../api/auth";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import {
   getWorkspaceMembers,
   removeWorkspaceMember,
   getPendingInvitations,
   revokeInvitation,
+  updateWorkspaceMemberStatus,
+  createWorkspaceMemberPasswordReset,
+  resendInvitation,
 } from "../../api/workspaces";
 import InviteMembersModal from "../../components/modals/InviteMembersModal.jsx";
 import { PLAN_LIMITS, PLAN_LABELS } from "../../config/plans.js";
@@ -82,8 +90,9 @@ function PageHeader({ title, description }) {
   );
 }
 
-function Avatar({ size = "md" }) {
+function Avatar({ size = "md", user }) {
   const dims = size === "lg" ? "h-10 w-10" : "h-8 w-8";
+  if (user?.avatar) return <img src={user.avatar} alt="" className={`${dims} flex-shrink-0 rounded-full object-cover`} />;
   return (
     <div
       aria-hidden="true"
@@ -226,32 +235,42 @@ function AccountSettingsPage() {
   );
 }
 
-function MembersPage() {
-  const { activeWorkspaceId, activeWorkspace } = useWorkspace();
+function MembersPage({ workspaceId, activeWorkspace }) {
+  const { user: currentUser } = useAuth();
   const [query, setQuery] = useState("");
   const [sortAsc, setSortAsc] = useState(true);
   const [members, setMembers] = useState([]);
   const [invitations, setInvitations] = useState([]);
   const [loadError, setLoadError] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(Boolean(workspaceId));
   const [showInviteModal, setShowInviteModal] = useState(false);
+  const [busyId, setBusyId] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [shareLink, setShareLink] = useState(null);
+  const canManage = activeWorkspace?.role === "owner" || activeWorkspace?.role === "admin";
 
-  const load = () => {
-    if (!activeWorkspaceId) return;
-    setLoading(true);
-    setLoadError("");
-    Promise.all([getWorkspaceMembers(activeWorkspaceId), getPendingInvitations(activeWorkspaceId)])
+  useEffect(() => {
+    if (!workspaceId) return undefined;
+    let cancelled = false;
+    Promise.all([
+      getWorkspaceMembers(workspaceId),
+      canManage ? getPendingInvitations(workspaceId) : Promise.resolve([]),
+    ])
       .then(([memberList, invitationList]) => {
-        setMembers(memberList);
-        setInvitations(invitationList);
+        if (cancelled) return;
+        setMembers(memberList || []);
+        setInvitations(invitationList || []);
       })
-      .catch((error) => setLoadError(error.response?.data?.message || "Could not load members."))
-      .finally(() => setLoading(false));
-  };
+      .catch((error) => {
+        if (!cancelled) setLoadError(error.response?.data?.message || "Could not load workspace members.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [workspaceId, canManage, refreshKey]);
 
-  useEffect(load, [activeWorkspaceId]);
-
-  if (!activeWorkspaceId) {
+  if (!workspaceId) {
     return (
       <>
         <PageHeader title="Members" description="Invite people and assign workspace roles." />
@@ -272,24 +291,84 @@ function MembersPage() {
     .filter((member) => memberName(member).toLowerCase().includes(q) || (member.user?.email || "").toLowerCase().includes(q))
     .sort((a, b) => (sortAsc ? memberName(a).localeCompare(memberName(b)) : memberName(b).localeCompare(memberName(a))));
 
+  const refreshMembers = () => {
+    setLoadError("");
+    setLoading(true);
+    setRefreshKey((value) => value + 1);
+  };
+
   const handleRemove = async (member) => {
     if (!window.confirm(`Remove ${memberName(member)} from this workspace?`)) return;
     try {
-      await removeWorkspaceMember(activeWorkspaceId, member.user._id);
-      load();
+      setBusyId(String(member.user._id));
+      await removeWorkspaceMember(workspaceId, member.user._id);
+      refreshMembers();
     } catch (error) {
-      alert(error.response?.data?.message || "Could not remove this member.");
+      setLoadError(error.response?.data?.message || "Could not remove this member.");
+      setLoading(false);
+    } finally {
+      setBusyId("");
     }
+  };
+
+  const handleMemberStatus = async (member) => {
+    const nextStatus = member.status === "paused" ? "active" : "paused";
+    const action = nextStatus === "paused" ? "pause" : "resume";
+    if (!window.confirm(`${action === "pause" ? "Pause" : "Resume"} ${memberName(member)} in this workspace?`)) return;
+    setBusyId(String(member.user._id));
+    setLoadError("");
+    try {
+      await updateWorkspaceMemberStatus(workspaceId, member.user._id, nextStatus);
+      refreshMembers();
+    } catch (error) {
+      setLoadError(error.response?.data?.message || `Could not ${action} this member.`);
+    } finally { setBusyId(""); }
+  };
+
+  const handlePasswordReset = async (member) => {
+    if (!window.confirm(`Create a one-time password reset link for ${memberName(member)}?`)) return;
+    setBusyId(String(member.user._id));
+    setLoadError("");
+    try {
+      const reset = await createWorkspaceMemberPasswordReset(workspaceId, member.user._id);
+      setShareLink({
+        title: `Password reset for ${member.user.email}`,
+        url: `${window.location.origin}/reset-password?token=${reset.token}`,
+        note: `This link expires ${new Date(reset.expiresAt).toLocaleString()} and can be used once. Share it directly with ${member.user.email}.`,
+      });
+    } catch (error) {
+      setLoadError(error.response?.data?.message || "Could not create a password reset link.");
+    } finally { setBusyId(""); }
   };
 
   const handleRevoke = async (invitation) => {
     if (!window.confirm(`Revoke the invitation for ${invitation.email}?`)) return;
     try {
-      await revokeInvitation(activeWorkspaceId, invitation._id);
-      load();
+      setBusyId(String(invitation._id));
+      await revokeInvitation(workspaceId, invitation._id);
+      refreshMembers();
     } catch (error) {
-      alert(error.response?.data?.message || "Could not revoke this invitation.");
+      setLoadError(error.response?.data?.message || "Could not revoke this invitation.");
+      setLoading(false);
+    } finally {
+      setBusyId("");
     }
+  };
+
+  const handleResend = async (invitation) => {
+    setBusyId(String(invitation._id));
+    setLoadError("");
+    try {
+      const result = await resendInvitation(workspaceId, invitation._id);
+      setShareLink({
+        title: `Invitation for ${invitation.email}`,
+        url: `${window.location.origin}/accept-invitation?token=${result.invitationToken}`,
+        note: `This invitation link expires ${new Date(result.expiresAt).toLocaleString()}. Share it directly with ${invitation.email}.`,
+      });
+      refreshMembers();
+    } catch (error) {
+      setLoadError(error.response?.data?.message || "Could not resend this invitation.");
+    } finally { setBusyId(""); }
   };
 
   return (
@@ -299,12 +378,10 @@ function MembersPage() {
         description={`Invite people and assign roles in ${activeWorkspace?.name || "this workspace"}.`}
       />
 
-      {loadError && <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{loadError}</p>}
+      {loadError && <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-red-50 p-3 text-sm text-red-700"><span>{loadError}</span><button type="button" onClick={refreshMembers} className="rounded-lg border border-red-200 px-3 py-1.5 font-medium hover:bg-red-100">Try again</button></div>}
 
       <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
-        <PrimaryButton icon={UserPlus} onClick={() => setShowInviteModal(true)}>
-          Invite members
-        </PrimaryButton>
+        {canManage ? <PrimaryButton icon={UserPlus} onClick={() => setShowInviteModal(true)}>Invite members</PrimaryButton> : <p className="text-sm text-slate-600">Your role in this workspace is <span className="font-medium capitalize">{activeWorkspace?.role || "member"}</span>. Contact an owner or admin to invite or remove members.</p>}
 
         <div className="w-full sm:w-64">
           <div className="flex items-baseline justify-between text-sm">
@@ -357,13 +434,13 @@ function MembersPage() {
           </button>
         </div>
 
-        {loading && <p className="py-8 text-center text-sm text-slate-500">Loading members…</p>}
+        {loading && <p aria-live="polite" className="py-8 text-center text-sm text-slate-500">Loading members for {activeWorkspace?.name || "this workspace"}…</p>}
 
         <ul>
-          {!loading && visible.map((member) => (
+          {!loading && !loadError && visible.map((member) => (
             <li key={member.membershipId} className="flex items-center justify-between gap-4 py-5">
               <div className="flex items-center gap-3">
-                <Avatar size="lg" />
+                <Avatar size="lg" user={member.user} />
                 <div>
                   <p className="text-sm text-slate-800">{memberName(member) || member.user?.email}</p>
                   <p className="text-sm text-slate-600">{member.user?.email}</p>
@@ -371,31 +448,27 @@ function MembersPage() {
               </div>
 
               <div className="flex items-center gap-3">
-                <span className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm capitalize text-slate-600">
-                  {member.role}
+                <span className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm capitalize ${member.status === "paused" ? "border-amber-200 bg-amber-50 text-amber-800" : "border-slate-200 bg-slate-50 text-slate-600"}`}>
+                  {member.status === "paused" ? "Paused · " : ""}{member.role}
                 </span>
-                {member.role !== "owner" && (
-                  <button
-                    type="button"
-                    onClick={() => handleRemove(member)}
-                    className={`rounded-lg px-3 py-2 text-sm text-red-600 transition-colors hover:bg-red-50 ${focusRing}`}
-                  >
-                    Remove
-                  </button>
-                )}
+                {canManage && member.role !== "owner" && String(member.user?._id) !== String(currentUser?._id || currentUser?.id) && <div className="flex flex-wrap justify-end gap-1 sm:gap-2">
+                  <button type="button" onClick={() => handlePasswordReset(member)} disabled={Boolean(busyId)} className={`inline-flex items-center gap-1 rounded-lg px-2 py-2 text-xs text-slate-700 hover:bg-slate-100 sm:px-3 sm:text-sm ${focusRing}`}><KeyRound size={14} />Reset Password</button>
+                  <button type="button" onClick={() => handleMemberStatus(member)} disabled={Boolean(busyId)} className={`inline-flex items-center gap-1 rounded-lg px-2 py-2 text-xs text-slate-700 hover:bg-slate-100 sm:px-3 sm:text-sm ${focusRing}`}>{member.status === "paused" ? <Play size={14} /> : <Pause size={14} />}{member.status === "paused" ? "Resume" : "Pause"}</button>
+                  <button type="button" onClick={() => handleRemove(member)} disabled={Boolean(busyId)} aria-label={`Remove ${memberName(member)}`} title="Remove member" className={`rounded-lg px-2 py-2 text-red-600 hover:bg-red-50 sm:px-3 ${focusRing}`}><Trash2 size={15} /></button>
+                </div>}
               </div>
             </li>
           ))}
 
-          {!loading && visible.length === 0 && (
+          {!loading && !loadError && visible.length === 0 && (
             <li className="py-8 text-center text-sm text-slate-500">
-              No members match “{query}”. Try a different name or email.
+              {members.length ? `No members match “${query}”. Try a different name or email.` : "This workspace has no active members yet."}
             </li>
           )}
         </ul>
       </Card>
 
-      {invitations.length > 0 && (
+      {canManage && invitations.length > 0 && (
         <Card className="mt-4">
           <h2 className="text-lg text-slate-800">Pending invitations ({invitations.length})</h2>
           <ul className="mt-4 divide-y divide-slate-100">
@@ -405,13 +478,10 @@ function MembersPage() {
                   <p className="text-sm text-slate-800">{invitation.email}</p>
                   <p className="text-xs capitalize text-slate-500">{invitation.role} · expires {new Date(invitation.expiresAt).toLocaleDateString()}</p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => handleRevoke(invitation)}
-                  className={`rounded-lg px-3 py-2 text-sm text-red-600 transition-colors hover:bg-red-50 ${focusRing}`}
-                >
-                  Revoke
-                </button>
+                <div className="flex items-center gap-2">
+                  <button type="button" onClick={() => handleResend(invitation)} disabled={Boolean(busyId)} className={`inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm text-primary hover:bg-primary-light ${focusRing}`}><RefreshCw size={14} />Resend</button>
+                  <button type="button" onClick={() => handleRevoke(invitation)} disabled={Boolean(busyId)} className={`rounded-lg px-3 py-2 text-sm text-red-600 transition-colors hover:bg-red-50 ${focusRing}`}>{busyId === String(invitation._id) ? "Revoking…" : "Revoke"}</button>
+                </div>
               </li>
             ))}
           </ul>
@@ -422,11 +492,12 @@ function MembersPage() {
         open={showInviteModal}
         onClose={() => {
           setShowInviteModal(false);
-          load();
+          refreshMembers();
         }}
-        workspaceId={activeWorkspaceId}
+        workspaceId={workspaceId}
         workspaceName={activeWorkspace?.name}
       />
+      {shareLink && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm"><div role="dialog" aria-modal="true" aria-labelledby="member-link-title" className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl"><div className="flex items-start justify-between gap-4"><div><h2 id="member-link-title" className="text-lg font-semibold text-slate-900">{shareLink.title}</h2><p className="mt-2 text-sm text-slate-600">{shareLink.note}</p></div><button type="button" onClick={() => setShareLink(null)} aria-label="Close" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100">×</button></div><div className="mt-5 flex gap-2"><input readOnly value={shareLink.url} className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm" onFocus={(event) => event.target.select()} /><button type="button" onClick={async () => { try { await navigator.clipboard.writeText(shareLink.url); } catch { /* The link remains selectable for manual copying. */ } }} className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-blue-800 px-4 py-2 text-sm font-medium text-white hover:bg-blue-900"><Copy size={15} />Copy</button></div><p className="mt-2 text-xs text-slate-500">No email provider is connected, so share this link manually.</p><div className="mt-5 flex justify-end"><button type="button" onClick={() => setShareLink(null)} className="rounded-lg border border-slate-200 px-4 py-2 text-sm hover:bg-slate-50">Done</button></div></div></div>}
     </>
   );
 }
@@ -590,10 +661,11 @@ export default function OrganizationSettings() {
 }
 
 export function WorkspaceMembers() {
+  const { activeWorkspaceId, activeWorkspace } = useWorkspace();
   return (
     <div className="min-h-screen bg-white font-sans text-slate-800 antialiased">
       <div className="mx-auto max-w-screen px-4 py-6 sm:px-6">
-        <MembersPage />
+        <MembersPage key={activeWorkspaceId || "personal"} workspaceId={activeWorkspaceId} activeWorkspace={activeWorkspace} />
       </div>
     </div>
   );

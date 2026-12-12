@@ -48,7 +48,7 @@ const UrlList = ({ search = "", sort = "recent", statusFilter = "all" }) => {
         longUrl: item.originalUrl,
         file: null,
         fileName: item.fileName,
-        shortUrl: `${shortUrlOrigin}/s/${item.code}`,
+        shortUrl: `${shortUrlOrigin}/${item.code}`,
         active: item.active,
         expiration: item.expiresAt ? new Date(item.expiresAt).toISOString().slice(0, 10) : "",
         expirationEnabled: Boolean(item.expiresAt),
@@ -111,7 +111,7 @@ const UrlList = ({ search = "", sort = "recent", statusFilter = "all" }) => {
         payload = { url: parsed.href, ...(row.expirationEnabled && row.expiration ? { expiresAt: new Date(`${row.expiration}T23:59:59.999Z`).toISOString() } : {}) };
       }
       const created = await createShortUrl(payload, activeWorkspaceId);
-      update(row.id, { backendId: created.id, shortUrl: `${shortUrlOrigin}/s/${created.code}`, active: true, createdAt: new Date(created.createdAt).getTime(), fileName: created.fileName });
+      update(row.id, { backendId: created.id, shortUrl: `${shortUrlOrigin}/${created.code}`, active: true, createdAt: new Date(created.createdAt).getTime(), fileName: created.fileName });
       setNotice("Short link created.");
     } catch (requestError) {
       setError(requestError.response?.data?.message || requestError.message || "Could not create the short link.");

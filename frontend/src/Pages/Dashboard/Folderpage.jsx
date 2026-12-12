@@ -12,6 +12,7 @@ import {
   duplicateForm,
   reopenForm,
   updateForm,
+  moveForm,
 } from "../../api/forms";
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import {
@@ -30,7 +31,7 @@ const Skeleton = () => (
 const FolderPage = () => {
   const { folderSlug } = useParams();
   const { folders, refreshFolders } = useOutletContext();
-  const { activeWorkspaceId, activeWorkspace } = useWorkspace();
+  const { activeWorkspaceId, activeWorkspace, workspaces } = useWorkspace();
   const [view, setView] = useState("list");
   const [sort, setSort] = useState(SORT_OPTIONS[0]);
   const [formAction, setFormAction] = useState(null);
@@ -67,15 +68,19 @@ const FolderPage = () => {
     onClose: (f) => run(closeForm, f.id),
     onReopen: (f) => run(reopenForm, f.id),
     onRename: (f) => setFormAction({ type: "rename", form: f, value: f.title }),
-    // "Move to folder" only applies to Private surveys — the Shared pool has
-    // no folder concept, and moving a form never changes its
-    // visibility/workspace (that stays fixed at creation).
-    ...(isSharedTab ? {} : { onMove: (f) => setFormAction({ type: "move", form: f, value: f.folder || folderSlug }) }),
+    onMove: (f, destination = "folder") => setFormAction({ type: destination === "workspace" ? "workspace" : "move", form: f, value: destination === "workspace" ? (f.workspace || "") : (f.folder || folderSlug) }),
   };
 
-  const createHref = isSharedTab && activeWorkspaceId
-    ? `/form-builder?visibility=shared&workspaceId=${activeWorkspaceId}`
-    : "/form-builder";
+  const createParams = new URLSearchParams();
+  if (activeWorkspaceId) {
+    createParams.set("visibility", "shared");
+    createParams.set("workspaceId", activeWorkspaceId);
+  }
+  if (!isSharedTab && folderSlug !== "drafts") {
+    createParams.set("folder", folderSlug);
+    if (folder?.folderId) createParams.set("folderId", folder.folderId);
+  }
+  const createHref = `/form-builder${createParams.size ? `?${createParams.toString()}` : ""}`;
 
   let content;
   if (isSharedTab && !activeWorkspaceId) {
@@ -97,8 +102,8 @@ const FolderPage = () => {
       </div>
     );
   else if (forms.length === 0) content = <WorkspaceEmpty folderName={title} folderSlug={folderSlug} createHref={createHref} />;
-  else if (view === "list") content = <FormsTable forms={forms} {...actions} />;
-  else content = <WorkspaceGrid forms={forms} {...actions} />;
+  else if (view === "list") content = <FormsTable forms={forms} {...actions} showFolderName={folderSlug === "drafts"} folderNames={Object.fromEntries(folders.map((item) => [item.slug, item.name]))} />;
+  else content = <WorkspaceGrid forms={forms} {...actions} showFolderName={folderSlug === "drafts"} folderNames={Object.fromEntries(folders.map((item) => [item.slug, item.name]))} />;
 
   return (
     <>
@@ -115,16 +120,19 @@ const FolderPage = () => {
         <form onSubmit={async (event) => {
           event.preventDefault();
           const value = formAction.value.trim();
-          if (!value) return;
-          const changes = formAction.type === "rename" ? { title: value } : { folder: value };
-          if (await run((id) => updateForm(id, changes), formAction.form.id)) setFormAction(null);
+          if (!value && formAction.type !== "workspace") return;
+          const changes = formAction.type === "rename" ? { title: value } : formAction.type === "workspace" ? { workspaceId: value || null } : { folder: value };
+          const action = formAction.type === "workspace" || formAction.type === "move" ? moveForm : updateForm;
+          if (await run((id) => action(id, changes), formAction.form.id)) setFormAction(null);
         }} className="w-full max-w-md rounded-2xl border border-border bg-surface p-6 shadow-xl">
-          <h2 className="text-lg font-semibold text-text">{formAction.type === "rename" ? "Rename form" : "Move form"}</h2>
-          <label className="mt-4 block text-sm font-medium text-text" htmlFor="form-action-value">{formAction.type === "rename" ? "Form name" : "Folder name"}</label>
-          <input id="form-action-value" autoFocus maxLength={formAction.type === "rename" ? 200 : 100} value={formAction.value} onChange={(event) => setFormAction((previous) => ({ ...previous, value: event.target.value }))} className="mt-2 w-full rounded-xl border border-border bg-background p-3 text-sm text-text outline-none focus:border-primary" />
+          <h2 className="text-lg font-semibold text-text">{formAction.type === "rename" ? "Rename form" : formAction.type === "workspace" ? "Move to workspace" : "Move to folder"}</h2>
+          <label className="mt-4 block text-sm font-medium text-text" htmlFor="form-action-value">{formAction.type === "rename" ? "Form name" : formAction.type === "workspace" ? "Destination workspace" : "Destination folder"}</label>
+          {formAction.type === "rename" ? <input id="form-action-value" autoFocus maxLength={200} value={formAction.value} onChange={(event) => setFormAction((previous) => ({ ...previous, value: event.target.value }))} className="mt-2 w-full rounded-xl border border-border bg-background p-3 text-sm text-text outline-none focus:border-primary" /> : <select id="form-action-value" autoFocus value={formAction.value} onChange={(event) => setFormAction((previous) => ({ ...previous, value: event.target.value }))} className="mt-2 w-full rounded-xl border border-border bg-background p-3 text-sm text-text outline-none focus:border-primary">
+            {formAction.type === "workspace" ? <><option value="">Personal</option>{workspaces.map((workspace) => <option key={workspace._id} value={workspace._id}>{workspace.name || "Untitled workspace"}</option>)}</> : [...new Map(folders.map((item) => [item.slug, item])).values()].filter((item) => item.slug !== "drafts").map((item) => <option key={item.slug} value={item.slug}>{item.name}</option>)}
+          </select>}
           <div className="mt-6 flex justify-end gap-3">
             <button type="button" onClick={() => setFormAction(null)} className="rounded-xl border border-border px-4 py-2.5 text-sm font-medium text-text-secondary hover:bg-background">Cancel</button>
-            <button type="submit" disabled={!formAction.value.trim()} className="rounded-xl bg-primary px-5 py-2.5 text-sm font-medium text-white hover:bg-primary-hover disabled:opacity-50">Save</button>
+            <button type="submit" disabled={formAction.type !== "workspace" && !formAction.value.trim()} className="rounded-xl bg-primary px-5 py-2.5 text-sm font-medium text-white hover:bg-primary-hover disabled:opacity-50">Confirm move</button>
           </div>
         </form>
       </div>}

@@ -27,7 +27,7 @@ const Login = () => {
   return (
     <div className="w-full max-w-sm mx-auto">
       <h2 className="mb-10 text-2xl font-bold text-gray-900 flex items-center gap-2">
-        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-white text-sm font-bold">F</span>
+        <img src="/logoform.png" alt="" className="h-8 w-8 object-contain" />
         FormHub
       </h2>
 

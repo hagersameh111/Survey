@@ -6,7 +6,7 @@ import WorkspaceDropdown from "../../Pages/Dashboard/components/WorkspaceDropdow
 import { useWorkspace } from "../../context/WorkspaceContext.jsx";
 import { useAuth } from "../../context/AuthContext";
 
-import logo from "/logo.png";
+import logo from "/logoform.png";
 // import logo from "../../assets/images/logo.png";
 
 const navLinks = [

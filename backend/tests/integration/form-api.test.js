@@ -3,6 +3,7 @@ import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import app from "../../src/app.js";
 import Form from "../../src/modules/form/form.model.js";
+import Folder from "../../src/modules/form/folder.model.js";
 import User from "../../src/modules/user/user.model.js";
 import { startTestDatabase, stopTestDatabase } from "../support/mongo-memory.js";
 
@@ -35,6 +36,7 @@ describe("Form API routes", () => {
   beforeAll(async () => {
     testDatabaseUri = await startTestDatabase();
     await Form.init();
+    await Folder.init();
     await User.init();
 
     previousJwtSecret = process.env.JWT_SECRET;
@@ -61,6 +63,7 @@ describe("Form API routes", () => {
 
   beforeEach(async () => {
     await Form.deleteMany({});
+    await Folder.deleteMany({});
     await User.deleteMany({});
   });
 
@@ -96,6 +99,66 @@ describe("Form API routes", () => {
 
     return response.body.data;
   };
+
+  it("stores and returns a draft's folder association across saves", async () => {
+    const user = await registerAndLogin("folder-association@example.test");
+    const folderResponse = await request(app)
+      .post("/api/v1/forms/folders")
+      .set("Authorization", `Bearer ${user.token}`)
+      .send({ name: "Hager" })
+      .expect(201);
+    const folder = folderResponse.body.data;
+
+    const created = await request(app)
+      .post("/api/v1/forms")
+      .set("Authorization", `Bearer ${user.token}`)
+      .send({ title: "Hager draft", folder: folder.slug, folderId: folder._id })
+      .expect(201);
+    expect(String(created.body.data.folderId)).toBe(String(folder._id));
+
+    const rootDraft = await createDraftThroughApi(user.token, "Workspace Root draft");
+
+    await request(app)
+      .patch(`/api/v1/forms/${created.body.data._id}`)
+      .set("Authorization", `Bearer ${user.token}`)
+      .send({ title: "Edited Hager draft", folder: folder.slug })
+      .expect(200);
+
+    const drafts = await request(app)
+      .get("/api/v1/forms")
+      .query({ folder: "drafts" })
+      .set("Authorization", `Bearer ${user.token}`)
+      .expect(200);
+
+    expect(drafts.body.data).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        _id: created.body.data._id,
+        folder: "hager",
+        folderName: "Hager",
+        folderId: expect.objectContaining({ _id: String(folder._id), name: "Hager" }),
+      }),
+      expect.objectContaining({
+        _id: rootDraft._id,
+        folder: "my-workspace",
+        folderName: "Workspace Root",
+        folderId: null,
+      }),
+    ]));
+
+    await request(app)
+      .put(`/api/v1/forms/${created.body.data._id}/builder`)
+      .set("Authorization", `Bearer ${user.token}`)
+      .send({ pages: validBuilderPages() })
+      .expect(200);
+    await request(app)
+      .post(`/api/v1/forms/${created.body.data._id}/publish`)
+      .set("Authorization", `Bearer ${user.token}`)
+      .expect(200);
+
+    const persisted = await Form.findById(created.body.data._id).lean();
+    expect(String(persisted.folderId)).toBe(String(folder._id));
+    expect(persisted.folder).toBe(folder.slug);
+  });
 
   it("enforces authentication and request validation on Form routes", async () => {
     await request(app)

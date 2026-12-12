@@ -173,9 +173,14 @@ const FormBuilder = () => {
     country: { enabled: false, required: false }, city: { enabled: false, required: false }, gender: { enabled: false, required: false }, customised: { enabled: false, required: false, question: "Description" },
   });
   const [searchParams, setSearchParams] = useSearchParams();
-  const { activeWorkspaceId } = useWorkspace();
+  const { activeWorkspaceId, setActiveWorkspaceId } = useWorkspace();
   const [formId, setFormId] = useState(searchParams.get("formId") || pathFormId || null);
   const [folder, setFolder] = useState(searchParams.get("folder") || "my-workspace");
+  const [creationFolderId] = useState(searchParams.get("folderId") || null);
+  const [originalLocation, setOriginalLocation] = useState({
+    folder: searchParams.get("folder") || "my-workspace",
+    workspaceId: searchParams.get("workspaceId") || activeWorkspaceId || null,
+  });
   const [creationVisibility] = useState(searchParams.get("visibility") === "shared" || activeWorkspaceId ? "shared" : "private");
   const [creationWorkspaceId] = useState(searchParams.get("workspaceId") || activeWorkspaceId || null);
   const [selectedQuestionId, setSelectedQuestionId] = useState(null);
@@ -219,7 +224,11 @@ const FormBuilder = () => {
         setFormTitle(form.title || "Untitled Form");
         setFormDescription(form.description || "");
         setStatus(form.status || "draft");
-        setFolder(form.folder || "my-workspace");
+        setFolder(form.folder ?? "");
+        setOriginalLocation({
+          folder: form.folder ?? null,
+          workspaceId: form.workspace?._id || form.workspace || null,
+        });
         setFormSettings({
           formSlug: form.settings?.formSlug || (form.title || "untitled-form").toLowerCase().replace(/[^a-z0-9]+/g, "-"),
           language: form.settings?.language || "English",
@@ -375,11 +384,13 @@ const FormBuilder = () => {
           title: formTitle,
           description: formDescription,
           folder,
+          ...(creationFolderId ? { folderId: creationFolderId } : {}),
           visibility: creationVisibility,
           ...(creationVisibility === "shared" ? { workspaceId: creationWorkspaceId } : {}),
         });
         activeFormId = form._id;
         setFormId(activeFormId);
+        setOriginalLocation({ folder: form.folder || folder || "my-workspace", workspaceId: form.workspace || creationWorkspaceId || null });
         setSearchParams({ formId: activeFormId }, { replace: true });
       }
 
@@ -387,7 +398,7 @@ const FormBuilder = () => {
       const savedForm = await saveFormBuilder(activeFormId, payload);
       const savedStatus = publish ? "published" : status;
       const { identityMode, ...settingsToSave } = formSettings;
-      await updateForm(activeFormId, { title: formTitle, description: formDescription, folder, settings: settingsToSave });
+      await updateForm(activeFormId, { title: formTitle, description: formDescription, ...(folder ? { folder } : {}), settings: settingsToSave });
       if (identityMode !== savedIdentityMode) {
         await updateFormIdentityMode(activeFormId, identityMode);
         setSavedIdentityMode(identityMode);
@@ -413,7 +424,11 @@ const FormBuilder = () => {
         setNotice("Form saved successfully.");
         window.setTimeout(() => setNotice(""), 3500);
       }
-      if (openPublish) setPublishOpen(true);
+      if (publish) {
+        setPublishOpen(false);
+        setActiveWorkspaceId(originalLocation.workspaceId || null);
+        navigate(`/dashboard/${encodeURIComponent(originalLocation.folder || "drafts")}`);
+      } else if (openPublish) setPublishOpen(true);
       return true;
     } catch (err) {
       console.error("Error saving form:", err);

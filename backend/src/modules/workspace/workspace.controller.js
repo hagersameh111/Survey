@@ -4,12 +4,15 @@ import {
   getWorkspaceForUser,
   listActiveMembers,
   removeMember,
+  setMemberStatus,
+  createMemberPasswordReset,
   activateSubscription,
 } from "./workspace.service.js";
 import {
   createInvitation,
   listPendingInvitations,
   revokeInvitation,
+  resendInvitation,
 } from "./invitation.service.js";
 
 const handleError = (error, res, fallbackMessage) => {
@@ -83,6 +86,24 @@ export const deleteMember = async (req, res) => {
   }
 };
 
+export const updateMemberStatus = async (req, res) => {
+  try {
+    const member = await setMemberStatus(req.params.workspaceId, req.params.userId, req.user.id, req.body.status);
+    return res.status(200).json({ success: true, data: member });
+  } catch (error) {
+    return handleError(error, res, "Member status update failed");
+  }
+};
+
+export const resetMemberPassword = async (req, res) => {
+  try {
+    const reset = await createMemberPasswordReset(req.params.workspaceId, req.params.userId, req.user.id);
+    return res.status(201).json({ success: true, data: reset });
+  } catch (error) {
+    return handleError(error, res, "Member password reset creation failed");
+  }
+};
+
 export const createMemberInvitation = async (req, res) => {
   try {
     const { invitation, rawToken } = await createInvitation(
@@ -124,6 +145,15 @@ export const deleteInvitation = async (req, res) => {
     return res.status(204).send();
   } catch (error) {
     return handleError(error, res, "Invitation revocation failed");
+  }
+};
+
+export const resendMemberInvitation = async (req, res) => {
+  try {
+    const { invitation, rawToken } = await resendInvitation(req.params.workspaceId, req.params.invitationId, req.user.id);
+    return res.status(200).json({ success: true, data: { invitationId: invitation._id, email: invitation.email, expiresAt: invitation.expiresAt, invitationToken: rawToken } });
+  } catch (error) {
+    return handleError(error, res, "Invitation resend failed");
   }
 };
 

@@ -1,4 +1,5 @@
 import express from "express";
+import { z } from "zod";
 import {
   create,
   close,
@@ -17,6 +18,8 @@ import {
   remove,
   getFolders,
   getResponseStats,
+  move,
+  createFolder,
 } from "./form.controller.js";
 
 import { auth } from "../../middlewares/auth.middleware.js";
@@ -56,6 +59,7 @@ const validateWorkspaceQuery = (req, res, next) => {
 
 router.get("/", auth, validateWorkspaceQuery, getAll);
 router.get("/folders", auth, validateWorkspaceQuery, getFolders);
+router.post("/folders", auth, validate(z.object({ name: z.string().trim().min(1).max(100), workspaceId: z.string().regex(/^[a-f\d]{24}$/i).nullable().optional() }).strict()), createFolder);
 router.get("/stats/responses", auth, validateWorkspaceQuery, getResponseStats);
 
 router.post(
@@ -83,6 +87,8 @@ router.patch(
   validate(updateFormSchema),
   update
 );
+
+router.patch("/:formId/location", auth, validateFormId, validate(z.object({ workspaceId: z.string().nullable().optional(), folder: z.string().min(1).max(100).optional() }).strict()), move);
 
 router.post(
   "/:formId/pages",

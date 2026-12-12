@@ -23,7 +23,7 @@ const CopyButton = ({ text }) => {
   );
 };
 
-const FormsTable = ({ forms, onDelete, onDuplicate, onRename, onMove, onClose, onReopen }) => (
+const FormsTable = ({ forms, onDelete, onDuplicate, onRename, onMove, onClose, onReopen, showFolderName = false, folderNames = {} }) => (
   <div className="mt-6 overflow-x-auto">
     <div className="min-w-[900px]">
       <div className={`${COLS} px-2 pb-3 text-sm text-text-secondary`}>
@@ -44,7 +44,7 @@ const FormsTable = ({ forms, onDelete, onDuplicate, onRename, onMove, onClose, o
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-white">
                   <LayoutGrid size={16} />
                 </span>
-                <span className="truncate">{form.title}</span>
+                <span className="min-w-0 truncate">{form.title}{showFolderName && <span className="block truncate text-xs text-text-muted">{form.folderName || folderNames[form.folder] || (form.folder === "my-workspace" ? "Workspace Root" : form.folder || "Folder unavailable")}</span>}</span>
               </Link>
 
               <span className="text-center">{form.responsesCount || "-"}</span>
@@ -86,6 +86,7 @@ const FormsTable = ({ forms, onDelete, onDuplicate, onRename, onMove, onClose, o
                   onRename={() => onRename?.(form)}
                   onDuplicate={() => onDuplicate(form)}
                   onMove={() => onMove?.(form)}
+                  onMoveWorkspace={() => onMove?.(form, "workspace")}
                   onDelete={() => onDelete(form)}
                 />
               </div>

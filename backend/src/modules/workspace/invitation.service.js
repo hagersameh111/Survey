@@ -123,6 +123,21 @@ export const revokeInvitation = async (workspaceId, invitationId, userId) => {
   return revoked;
 };
 
+export const resendInvitation = async (workspaceId, invitationId, userId) => {
+  const membership = await getActiveMembership(workspaceId, userId);
+  if (!membership || !["owner", "admin"].includes(membership.role)) {
+    throw createInvitationError("Only the workspace owner or an admin can resend invitations", 403);
+  }
+  const invitation = await Invitation.findOne({ _id: invitationId, workspace: workspaceId, status: "pending" });
+  if (!invitation) throw createInvitationError("Pending invitation not found", 404);
+  const token = randomBytes(32).toString("base64url");
+  const expiresAt = new Date(Date.now() + INVITATION_EXPIRY_MS);
+  invitation.tokenHash = hashInvitationToken(token);
+  invitation.expiresAt = expiresAt;
+  await invitation.save();
+  return { invitation, rawToken: token };
+};
+
 // Public preview — never reveals whether the invited email has an account.
 export const previewInvitation = async (rawToken) => {
   if (!isValidInvitationToken(rawToken)) {
@@ -217,6 +232,15 @@ export const acceptInvitation = async (rawToken, acceptingUserId) => {
         403,
         "MEMBER_LIMIT_REACHED"
       );
+    }
+
+    const existingMembership = await Membership.findOne({
+      workspace: workspace._id,
+      user: acceptingUserId,
+      status: { $in: ["active", "paused"] },
+    }).session(session);
+    if (existingMembership) {
+      throw createInvitationError("You are already a member of this workspace", 409);
     }
 
     try {

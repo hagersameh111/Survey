@@ -41,5 +41,7 @@ app.use("/api/v1/workspaces", workspaceRoutes);
 app.use("/api/v1/invitations", invitationRoutes);
 app.use("/api/v1/short-urls", shortUrlRoutes);
 app.use("/s", publicShortUrlRoutes);
+// New shortlinks live at /:code. Keep /s/:code working for links already shared.
+app.use("/", publicShortUrlRoutes);
 
 export default app;

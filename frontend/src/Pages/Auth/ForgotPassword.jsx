@@ -1,50 +1,44 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import AuthBrand from "./AuthBrand.jsx";
 
 const ForgotPassword = () => {
   const [email, setEmail] = useState("");
   const navigate = useNavigate();
 
-  const handleSend = (e) => {
-    e.preventDefault();
+  const handleSend = (event) => {
+    event.preventDefault();
+    sessionStorage.setItem("resetEmail", email.trim());
     navigate("/verify-otp");
   };
 
   return (
-    <div className="w-full max-w-sm mx-auto">
-      <h2 className="mb-2 text-3xl font-bold text-text flex items-center gap-2">
-        <span className="flex h-8 w-8 items-center justify-center rounded bg-primary text-white text-sm">F</span>
-        FormHub
-      </h2>
-      <h3 className="text-2xl font-bold text-text mb-2">Reset Password</h3>
-      <p className="mb-8 text-sm text-text-secondary">
-        Enter your email address to send you OTP
-      </p>
+    <div className="mx-auto w-full max-w-[285px] text-[#111827]">
+      <AuthBrand />
+      <div className="text-center">
+        <h1 className="text-[18px] font-semibold leading-6 tracking-normal text-[#111111]">Reset Password</h1>
+        <p className="mt-1 text-sm text-[#111111]">Enter your email address to send you OTP</p>
+      </div>
 
-      <form onSubmit={handleSend} className="space-y-6">
-        <div>
-          <label className="mb-2 block text-sm font-medium text-text">Email</label>
-          <input
-            type="email"
-            placeholder="Enter your email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="w-full rounded-xl border border-border bg-background p-3.5 text-sm outline-none transition focus:border-primary"
-          />
-        </div>
-
-        <button
-          type="submit"
-          className="w-full rounded-xl bg-primary py-3.5 text-sm font-medium text-white transition hover:bg-primary-hover shadow-sm"
-        >
+      <form onSubmit={handleSend} className="mt-8">
+        <label htmlFor="reset-email" className="mb-1.5 block text-sm font-medium text-slate-700">Email</label>
+        <input
+          id="reset-email"
+          type="email"
+          autoComplete="email"
+          required
+          placeholder="Enter your email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          className="h-12 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-500 focus:border-blue-700 focus:ring-1 focus:ring-blue-700"
+        />
+        <button type="submit" className="mt-6 h-12 w-full rounded-md border border-blue-950 bg-blue-800 text-sm font-medium text-white transition hover:bg-blue-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2">
           Send
         </button>
       </form>
-      
-      <div className="mt-8 text-center">
-        <Link to="/login" className="text-sm font-medium text-primary hover:underline">
-          Back to Login
-        </Link>
+
+      <div className="mt-5 text-center">
+        <Link to="/login" className="text-sm text-blue-800 hover:underline">Back to Login</Link>
       </div>
     </div>
   );

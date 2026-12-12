@@ -11,6 +11,8 @@ const WorkspaceDropdown = () => {
   const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
   const [showNewModal, setShowNewModal] = useState(false);
+  const [showPlansModal, setShowPlansModal] = useState(false);
+  const [annualBilling, setAnnualBilling] = useState(false);
   const [newWorkspaceName, setNewWorkspaceName] = useState("");
   const [newWorkspacePlan, setNewWorkspacePlan] = useState("premium");
   const [creating, setCreating] = useState(false);
@@ -72,14 +74,14 @@ const WorkspaceDropdown = () => {
       <button
         type="button"
         onClick={() => setIsOpen((open) => !open)}
-        className="flex items-center gap-2 text-lg font-medium text-text transition hover:opacity-80"
+        className="flex items-center gap-2 text-lg font-medium text-text transition hover:opacity-80 border rounded-lg p-1.5 bg-primary-light"
       >
         <span>{currentLabel}</span>
         <ChevronDown size={18} className={`text-text-muted transition-transform ${isOpen ? "rotate-180" : ""}`} />
       </button>
 
       {isOpen && (
-        <div className="absolute left-0 top-10 z-50 w-72 rounded-2xl border border-border bg-white p-3 shadow-xl">
+        <div className="absolute left-0 top-10 z-50 w-72 rounded-2xl border border-border bg-primary-light p-3 shadow-xl">
           <div className="mb-2 px-3 py-2 text-xs font-semibold uppercase tracking-wider text-text-muted">
             Switch workspace
           </div>
@@ -155,7 +157,7 @@ const WorkspaceDropdown = () => {
                               <li key={member.membershipId} className="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs text-text-secondary">
                                 <span className="min-w-0 truncate">{name}</span>
                                 {member.role === "owner" ? (
-                                  <span className="shrink-0 rounded bg-primary-light px-1.5 py-0.5 font-semibold text-primary">Owner</span>
+                                  <span className="shrink-0 rounded bg-primary-light px-1.5 py-0.5 font-semibold text-primary">Owner · {name}</span>
                                 ) : (
                                   <span className="shrink-0 capitalize text-text-muted">{member.role}</span>
                                 )}
@@ -179,7 +181,8 @@ const WorkspaceDropdown = () => {
               type="button"
               onClick={() => {
                 setIsOpen(false);
-                setShowNewModal(true);
+                if (workspaces.some((workspace) => workspace.subscriptionStatus === "active" && ["premium", "ultra"].includes(workspace.plan))) setShowNewModal(true);
+                else setShowPlansModal(true);
               }}
               className="flex w-full items-center gap-2 rounded-xl px-4 py-3 text-sm font-medium text-primary transition hover:bg-primary-light/50"
             >
@@ -238,6 +241,18 @@ const WorkspaceDropdown = () => {
           </div>
         </div>
       )}
+
+      {showPlansModal && <div className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-black/50 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowPlansModal(false); }}>
+        <section role="dialog" aria-modal="true" aria-labelledby="workspace-plans-title" className="w-full max-w-4xl rounded-3xl bg-surface p-6 shadow-2xl sm:p-8">
+          <div className="flex items-start justify-between gap-4"><div><h2 id="workspace-plans-title" className="text-2xl font-semibold text-text">Choose a workspace plan</h2><p className="mt-1 text-sm text-text-secondary">Paid plans are required to create a team workspace.</p></div><button type="button" onClick={() => setShowPlansModal(false)} aria-label="Close plans" className="rounded-lg px-3 py-2 text-text-muted hover:bg-background">×</button></div>
+          <div className="mt-5 flex items-center justify-center gap-3 text-sm"><span>Monthly</span><button type="button" aria-label="Toggle annual billing" aria-pressed={annualBilling} onClick={() => setAnnualBilling((value) => !value)} className={`h-7 w-12 rounded-full p-1 transition ${annualBilling ? "bg-primary" : "bg-border"}`}><span className={`block h-5 w-5 rounded-full bg-white transition-transform ${annualBilling ? "translate-x-5" : ""}`} /></button><span>Annual <span className="text-text-muted">(save 30%)</span></span></div>
+          <div className="mt-5 grid gap-4 md:grid-cols-2">{[
+            { id: "premium", name: "Premium", monthly: 12, features: ["Up to 10 active surveys", "5-character survey links", "Up to 5 invited team members", "Shared team surveys"] },
+            { id: "ultra", name: "Ultra", monthly: 29, features: ["Unlimited active surveys", "4-character survey links", "Up to 20 invited team members", "Shared team surveys"] },
+          ].map((plan) => { const monthly = annualBilling ? Number((plan.monthly * .7).toFixed(2)) : plan.monthly; return <article key={plan.id} className="rounded-2xl border border-border bg-background p-5"><h3 className="text-lg font-semibold text-text">{plan.name}</h3><p className="mt-2 text-2xl font-bold text-text">${monthly}/month</p>{annualBilling && <p className="text-xs text-text-muted">${(monthly * 12).toFixed(2)} billed yearly</p>}<ul className="my-4 space-y-2 text-sm text-text-secondary">{plan.features.map((feature) => <li key={feature}>✓ {feature}</li>)}</ul><button type="button" onClick={() => { setShowPlansModal(false); navigate(`/pricing?plan=${plan.id}&billing=${annualBilling ? "yearly" : "monthly"}`); }} className="w-full rounded-xl bg-primary px-4 py-3 font-medium text-white transition hover:bg-primary-hover">Choose {plan.name}</button></article>; })}
+          </div>
+        </section>
+      </div>}
 
       {createdNotice && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm" onClick={() => setCreatedNotice("")}>

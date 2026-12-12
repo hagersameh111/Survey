@@ -1,6 +1,7 @@
 import User from "../user/user.model.js";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
+import { createHash } from "node:crypto";
 
 const createAuthToken = (user) => jwt.sign(
   {
@@ -59,4 +60,20 @@ return {
   user,
   token,
 };
+};
+
+export const resetPasswordWithToken = async ({ token, password }) => {
+  const tokenHash = createHash("sha256").update(token, "utf8").digest("hex");
+  const hashedPassword = await bcrypt.hash(password, 10);
+  const user = await User.findOneAndUpdate(
+    { passwordResetTokenHash: tokenHash, passwordResetExpiresAt: { $gt: new Date() } },
+    { $set: { password: hashedPassword, passwordResetTokenHash: null, passwordResetExpiresAt: null } },
+    { returnDocument: "after" }
+  );
+  if (!user) {
+    const error = new Error("Password reset link is invalid or expired");
+    error.statusCode = 400;
+    throw error;
+  }
+  return true;
 };

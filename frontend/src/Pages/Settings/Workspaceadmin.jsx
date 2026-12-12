@@ -11,25 +11,34 @@ const displayName = (person) => [person?.firstName, person?.lastName].filter(Boo
 const formattedDate = (value) => value ? new Date(value).toLocaleDateString() : "—";
 const workspaceStatus = (workspace) => (workspace.subscriptionStatus || "active").replaceAll("_", " ");
 
-const WorkspaceCard = ({ workspace, mode, onClick }) => (
-  <button type="button" onClick={onClick} className="group w-full rounded-2xl border border-border bg-white p-5 text-left shadow-sm transition hover:border-primary/40 hover:shadow-md sm:p-6">
-    <div className="flex items-start justify-between gap-4">
-      <div className="flex min-w-0 items-center gap-4">
-        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-primary-light text-primary"><BriefcaseBusiness size={22} /></span>
-        <div className="min-w-0">
-          <h2 className="truncate text-lg font-semibold text-text group-hover:text-primary">{workspace.name || "Untitled workspace"}</h2>
-          {mode === "member" ? <div className="mt-1 flex min-w-0 items-center gap-2 text-sm text-text-secondary">{workspace.ownerInfo?.avatar && <img src={workspace.ownerInfo.avatar} alt="" className="h-5 w-5 rounded-full object-cover" />}<span className="truncate">Owner: {displayName(workspace.ownerInfo)}</span></div> : <p className="mt-1 text-sm capitalize text-text-secondary">{workspace.role || "owner"} · {workspaceStatus(workspace)}</p>}
+const WorkspaceCard = ({ workspace, mode, onClick, userId }) => {
+  const ownerId = workspace.owner?._id || workspace.owner?.id || workspace.owner;
+  const isCurrentUserOwner = Boolean(ownerId && userId && String(ownerId) === String(userId));
+  const ownerLabel = `Owner · ${isCurrentUserOwner ? displayName(workspace.ownerInfo) : displayName(workspace.ownerInfo)}`;
+
+  return (
+    <button type="button" onClick={onClick} className="group w-full rounded-2xl border border-border bg-white p-5 text-left shadow-sm transition hover:border-primary/40 hover:shadow-md sm:p-6">
+      <div className="flex items-start justify-between gap-4">
+        <div className="flex min-w-0 items-center gap-4">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-primary-light text-primary"><BriefcaseBusiness size={22} /></span>
+          <div className="min-w-0">
+            <h2 className="truncate text-lg font-semibold text-text group-hover:text-primary">{workspace.name || "Untitled workspace"}</h2>
+            <div className="mt-1 flex min-w-0 items-center gap-2 text-sm text-text-secondary">
+              {!isCurrentUserOwner && workspace.ownerInfo?.avatar && <img src={workspace.ownerInfo.avatar} alt="" className="h-5 w-5 rounded-full object-cover" />}
+              <span className="truncate">{ownerLabel}</span>
+            </div>
+          </div>
         </div>
+        <span className="shrink-0 rounded-full bg-background px-3 py-1 text-xs capitalize text-text-secondary">{workspaceStatus(workspace)}</span>
       </div>
-      <span className="shrink-0 rounded-full bg-background px-3 py-1 text-xs capitalize text-text-secondary">{workspaceStatus(workspace)}</span>
-    </div>
-    <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-text-muted">
-      <span className="inline-flex items-center gap-2"><Users size={16} />{workspace.memberCount ?? 0} members</span>
-      {mode === "member" && <span className="inline-flex items-center gap-2"><Shield size={16} />Your role: {workspace.role || "member"}</span>}
-      {mode === "owned" && <span className="inline-flex items-center gap-2"><CalendarDays size={16} />Created {formattedDate(workspace.createdAt)}</span>}
-    </div>
-  </button>
-);
+      <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-text-muted">
+        <span className="inline-flex items-center gap-2"><Users size={16} />{workspace.memberCount ?? 0} members</span>
+        {mode === "member" && <span className="inline-flex items-center gap-2"><Shield size={16} />Your role: {workspace.role || "member"}</span>}
+        {mode === "owned" && <span className="inline-flex items-center gap-2"><CalendarDays size={16} />Created {formattedDate(workspace.createdAt)}</span>}
+      </div>
+    </button>
+  );
+};
 
 export default function WorkspaceAdmin() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -201,7 +210,7 @@ export default function WorkspaceAdmin() {
               </div>
             </div>
             {error && <p role="alert" className="mt-5 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
-            {loading ? <div aria-busy="true" className="mt-6 space-y-3">{[0, 1, 2].map((index) => <div key={index} className="h-28 animate-pulse rounded-2xl bg-background" />)}</div> : workspaces.length ? <div className="mt-6 grid gap-4 md:grid-cols-2">{workspaces.map((workspace) => <WorkspaceCard key={workspace._id} workspace={workspace} mode={tab} onClick={() => tab === "owned" ? openDetails(workspace) : openWorkspace(workspace)} />)}</div> : <div className="mt-6 flex min-h-72 flex-col items-center justify-center rounded-2xl border border-dashed border-border px-6 text-center"><span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary-light text-primary"><BriefcaseBusiness size={22} /></span><p className="mt-4 font-medium text-text">{tab === "owned" ? "You don’t own any workspaces yet" : "You’re not a member of any other workspaces"}</p><p className="mt-1 max-w-md text-sm text-text-muted">{tab === "owned" ? "Workspaces you create will appear here." : "When someone invites you to a workspace and you accept, it will appear here."}</p></div>}
+            {loading ? <div aria-busy="true" className="mt-6 space-y-3">{[0, 1, 2].map((index) => <div key={index} className="h-28 animate-pulse rounded-2xl bg-background" />)}</div> : workspaces.length ? <div className="mt-6 grid gap-4 md:grid-cols-2">{workspaces.map((workspace) => <WorkspaceCard key={workspace._id} workspace={workspace} mode={tab} userId={user?._id || user?.id} onClick={() => tab === "owned" ? openDetails(workspace) : openWorkspace(workspace)} />)}</div> : <div className="mt-6 flex min-h-72 flex-col items-center justify-center rounded-2xl border border-dashed border-border px-6 text-center"><span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary-light text-primary"><BriefcaseBusiness size={22} /></span><p className="mt-4 font-medium text-text">{tab === "owned" ? "You don’t own any workspaces yet" : "You’re not a member of any other workspaces"}</p><p className="mt-1 max-w-md text-sm text-text-muted">{tab === "owned" ? "Workspaces you create will appear here." : "When someone invites you to a workspace and you accept, it will appear here."}</p></div>}
           </>
         )}
       </div>

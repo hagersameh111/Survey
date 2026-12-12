@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ChevronLeft, Check } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { createWorkspace } from "../../api/workspaces";
 /* -------------------------------------------------------------------------- */
 /*  Data                                                                       */
@@ -504,8 +504,10 @@ function PaymentPanel({ billing }) {
 /* -------------------------------------------------------------------------- */
 
 export default function PricingCheckout() {
-  const [billing, setBilling] = useState("monthly");
-  const [checkoutPlanId, setCheckoutPlanId] = useState(null);
+  const [searchParams] = useSearchParams();
+  const requestedPlan = searchParams.get("plan");
+  const [billing, setBilling] = useState(searchParams.get("billing") === "yearly" ? "yearly" : "monthly");
+  const [checkoutPlanId, setCheckoutPlanId] = useState(PLANS.some((plan) => plan.id === requestedPlan && plan.id !== "free") ? requestedPlan : null);
   const navigate = useNavigate();
   const checkoutPlan = PLANS.find((plan) => plan.id === checkoutPlanId);
 

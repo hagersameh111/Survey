@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect } from "react";
-import { CalendarDays, UserPlus, ChevronDown, Check } from "lucide-react";
+import { CalendarDays, ChevronDown, Check } from "lucide-react";
 import ViewSwitcher from "./ViewSwitcher";
-import InviteMembersModal from "../../../components/modals/InviteMembersModal";
+import { useAuth } from "../../../context/AuthContext";
+import { useWorkspace } from "../../../context/WorkspaceContext.jsx";
 import { SORT_OPTIONS } from "../folderConstants";
 const SortDropdown = ({ sort, onChange }) => {
   const [open, setOpen] = useState(false);
@@ -42,20 +43,23 @@ const SortDropdown = ({ sort, onChange }) => {
 };
 
 const DashboardHeader = ({ title, view, onViewChange, sort, onSortChange }) => {
-  const [showInviteModal, setShowInviteModal] = useState(false);
+  const { user } = useAuth();
+  const { activeWorkspaceId, activeWorkspace } = useWorkspace();
+  const userId = user?._id || user?.id;
+  const ownerId = activeWorkspace?.owner?._id || activeWorkspace?.owner?.id || activeWorkspace?.owner;
+  const isCurrentUserOwner = !activeWorkspaceId || (ownerId && userId && String(ownerId) === String(userId));
+  const ownerName = [activeWorkspace?.ownerInfo?.firstName, activeWorkspace?.ownerInfo?.lastName]
+    .filter(Boolean)
+    .join(" ") || activeWorkspace?.ownerInfo?.email || "Workspace owner";
+  const myName = [user?.firstName, user?.lastName].filter(Boolean).join(" ") || user?.email || "Me";
+  const ownerLabel = `Owner · ${isCurrentUserOwner ? myName : ownerName}`;
 
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-6">
           <h1 className="text-4xl font-medium capitalize text-text">{title}</h1>
-          <button
-            onClick={() => setShowInviteModal(true)}
-            className="flex items-center gap-2 text-sm font-medium text-text-secondary transition hover:text-primary"
-          >
-            <UserPlus size={18} />
-            Invite
-          </button>
+          <span className="text-sm font-medium text-text-secondary">{ownerLabel}</span>
         </div>
 
         <div className="flex items-center gap-4">
@@ -65,8 +69,6 @@ const DashboardHeader = ({ title, view, onViewChange, sort, onSortChange }) => {
       </div>
 
       <div className="mt-6 h-px bg-divider" />
-
-      <InviteMembersModal open={showInviteModal} onClose={() => setShowInviteModal(false)} />
     </>
   );
 };

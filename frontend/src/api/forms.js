@@ -41,6 +41,11 @@ export const updateForm = async (formId, changes) => {
   return data.data;
 };
 
+export const moveForm = async (formId, location) => {
+  const { data } = await api.patch(`/forms/${formId}/location`, location);
+  return data.data;
+};
+
 export const saveFormBuilder = async (formId, builder) => {
   const { data } = await api.put(`/forms/${formId}/builder`, builder);
   return data.data;
@@ -58,7 +63,9 @@ const normalizeForm = (f) => {
     id,
     title: f.title ?? f.name ?? "Untitled form",
     status,
-    folder: f.folder ?? "my-workspace",
+    folder: f.folder ?? f.folderId?.slug ?? null,
+    folderId: f.folderId?._id || f.folderId || null,
+    folderName: f.folderName ?? f.folderId?.name ?? null,
     workspace: f.workspace ? String(f.workspace._id || f.workspace) : null,
     visibility: f.visibility ?? "private",
     responsesCount: f.responsesCount ?? f.responses_count ?? f.responses ?? 0,
@@ -72,11 +79,17 @@ export const getFolders = async (signal, workspaceId) => {
   const { data } = await api.get("/forms/folders", { signal, params: { workspaceId } });
   return (data.data ?? []).map((f) => ({
     id: f.id ?? f._id,
+    folderId: f.folderId ?? null,
     slug: f.slug,
     name: f.name,
     section: f.section ?? "private", // "private" | "shared"
     count: f.formsCount ?? f.forms_count ?? f.count ?? 0,
   }));
+};
+
+export const createFolder = async (name, workspaceId) => {
+  const { data } = await api.post("/forms/folders", { name, workspaceId: workspaceId || null });
+  return data.data;
 };
 
 export const getForms = async ({ folder, sort, order, workspaceId }, signal) => {

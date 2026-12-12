@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import jwt from "jsonwebtoken";
+import bcrypt from "bcrypt";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import app from "../../src/app.js";
@@ -7,6 +8,7 @@ import User from "../../src/modules/user/user.model.js";
 import Workspace from "../../src/modules/workspace/workspace.model.js";
 import Membership from "../../src/modules/workspace/membership.model.js";
 import Subscription from "../../src/modules/workspace/subscription.model.js";
+import Invitation from "../../src/modules/workspace/invitation.model.js";
 import { workspaceCreationLimiter } from "../../src/middlewares/workspace-rate-limit.middleware.js";
 import { startTestDatabase, stopTestDatabase } from "../support/mongo-memory.js";
 
@@ -33,7 +35,7 @@ describe("Workspace API", () => {
 
   beforeAll(async () => {
     await startTestDatabase();
-    await Promise.all([User.init(), Workspace.init(), Membership.init(), Subscription.init()]);
+    await Promise.all([User.init(), Workspace.init(), Membership.init(), Subscription.init(), Invitation.init()]);
     previousJwtSecret = process.env.JWT_SECRET;
     process.env.JWT_SECRET = TEST_SECRET;
   });
@@ -55,6 +57,7 @@ describe("Workspace API", () => {
       Workspace.deleteMany({}),
       Membership.deleteMany({}),
       Subscription.deleteMany({}),
+      Invitation.deleteMany({}),
     ]);
   });
 
@@ -184,6 +187,99 @@ describe("Workspace API", () => {
     const removedMembership = await Membership.findOne({ workspace: workspaceId, user: member._id });
     expect(removedMembership.status).toBe("removed");
     expect((await Workspace.findById(workspaceId)).activeMemberCount).toBe(0);
+  });
+
+  it("scopes member pause, resume, and password reset to authorized workspace managers", async () => {
+    const owner = await makeUser("member-controls-owner@example.test");
+    const member = await makeUser("member-controls-user@example.test");
+    const workspace = await request(app)
+      .post("/api/v1/workspaces")
+      .set("Authorization", `Bearer ${makeJwt(owner._id)}`)
+      .send({ name: "Controls workspace", plan: "premium" })
+      .expect(201);
+    const workspaceId = workspace.body.data._id;
+    await Membership.create({ workspace: workspaceId, user: member._id, role: "member", status: "active" });
+    await Workspace.updateOne({ _id: workspaceId }, { $inc: { activeMemberCount: 1 } });
+
+    await request(app)
+      .patch(`/api/v1/workspaces/${workspaceId}/members/${member._id}/status`)
+      .set("Authorization", `Bearer ${makeJwt(member._id)}`)
+      .send({ status: "paused" })
+      .expect(403);
+    await request(app)
+      .post(`/api/v1/workspaces/${workspaceId}/members/${member._id}/password-reset`)
+      .set("Authorization", `Bearer ${makeJwt(member._id)}`)
+      .expect(403);
+
+    const paused = await request(app)
+      .patch(`/api/v1/workspaces/${workspaceId}/members/${member._id}/status`)
+      .set("Authorization", `Bearer ${makeJwt(owner._id)}`)
+      .send({ status: "paused" })
+      .expect(200);
+    expect(paused.body.data.status).toBe("paused");
+
+    const visibleToOwner = await request(app)
+      .get(`/api/v1/workspaces/${workspaceId}/members`)
+      .set("Authorization", `Bearer ${makeJwt(owner._id)}`)
+      .expect(200);
+    expect(visibleToOwner.body.data.find(({ user: listedUser }) => listedUser.email === member.email).status).toBe("paused");
+    await request(app)
+      .get(`/api/v1/workspaces/${workspaceId}/members`)
+      .set("Authorization", `Bearer ${makeJwt(member._id)}`)
+      .expect(404);
+
+    await request(app)
+      .patch(`/api/v1/workspaces/${workspaceId}/members/${member._id}/status`)
+      .set("Authorization", `Bearer ${makeJwt(owner._id)}`)
+      .send({ status: "active" })
+      .expect(200);
+    const reset = await request(app)
+      .post(`/api/v1/workspaces/${workspaceId}/members/${member._id}/password-reset`)
+      .set("Authorization", `Bearer ${makeJwt(owner._id)}`)
+      .expect(201);
+    await request(app)
+      .post("/api/v1/auth/reset-password")
+      .send({ token: reset.body.data.token, password: "NewPassword123" })
+      .expect(200);
+    const updatedMember = await User.findById(member._id).select("+password");
+    expect(await bcrypt.compare("NewPassword123", updatedMember.password)).toBe(true);
+    await request(app)
+      .post("/api/v1/auth/reset-password")
+      .send({ token: reset.body.data.token, password: "AnotherPassword123" })
+      .expect(400);
+    await request(app)
+      .delete(`/api/v1/workspaces/${workspaceId}/members/${member._id}`)
+      .set("Authorization", `Bearer ${makeJwt(owner._id)}`)
+      .expect(204);
+    expect((await Workspace.findById(workspaceId)).activeMemberCount).toBe(0);
+  });
+
+  it("resends only a pending invitation from the selected workspace", async () => {
+    const owner = await makeUser("resend-owner@example.test");
+    const otherOwner = await makeUser("resend-other-owner@example.test");
+    const first = await request(app).post("/api/v1/workspaces").set("Authorization", `Bearer ${makeJwt(owner._id)}`).send({ plan: "premium" }).expect(201);
+    const second = await request(app).post("/api/v1/workspaces").set("Authorization", `Bearer ${makeJwt(otherOwner._id)}`).send({ plan: "premium" }).expect(201);
+    const invitation = await Invitation.create({
+      workspace: first.body.data._id,
+      email: "pending-member@example.test",
+      role: "member",
+      invitedBy: owner._id,
+      tokenHash: "old-token-hash",
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+
+    await request(app)
+      .post(`/api/v1/workspaces/${second.body.data._id}/invitations/${invitation._id}/resend`)
+      .set("Authorization", `Bearer ${makeJwt(otherOwner._id)}`)
+      .expect(404);
+    const resent = await request(app)
+      .post(`/api/v1/workspaces/${first.body.data._id}/invitations/${invitation._id}/resend`)
+      .set("Authorization", `Bearer ${makeJwt(owner._id)}`)
+      .expect(200);
+    expect(resent.body.data.invitationToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const stored = await Invitation.findById(invitation._id).select("+tokenHash");
+    expect(stored.tokenHash).not.toBe("old-token-hash");
+    expect(stored.expiresAt.getTime()).toBeGreaterThan(invitation.expiresAt.getTime());
   });
 
   it("only activates a subscription through the platform-admin endpoint, never a self-upgrade", async () => {

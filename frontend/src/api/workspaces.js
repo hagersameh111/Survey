@@ -26,6 +26,16 @@ export const removeWorkspaceMember = async (workspaceId, userId) => {
   await api.delete(`/workspaces/${workspaceId}/members/${userId}`);
 };
 
+export const updateWorkspaceMemberStatus = async (workspaceId, userId, status) => {
+  const { data } = await api.patch(`/workspaces/${workspaceId}/members/${userId}/status`, { status });
+  return data.data;
+};
+
+export const createWorkspaceMemberPasswordReset = async (workspaceId, userId) => {
+  const { data } = await api.post(`/workspaces/${workspaceId}/members/${userId}/password-reset`);
+  return data.data;
+};
+
 export const inviteMember = async (workspaceId, { email, role }) => {
   const { data } = await api.post(`/workspaces/${workspaceId}/invitations`, { email, role });
   return data.data;
@@ -38,6 +48,11 @@ export const getPendingInvitations = async (workspaceId) => {
 
 export const revokeInvitation = async (workspaceId, invitationId) => {
   await api.delete(`/workspaces/${workspaceId}/invitations/${invitationId}`);
+};
+
+export const resendInvitation = async (workspaceId, invitationId) => {
+  const { data } = await api.post(`/workspaces/${workspaceId}/invitations/${invitationId}/resend`);
+  return data.data;
 };
 
 export const previewInvitation = async (token) => {

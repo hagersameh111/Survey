@@ -1,4 +1,5 @@
 import express from "express";
+import { z } from "zod";
 import { auth } from "../../middlewares/auth.middleware.js";
 import validate from "../../validations/validate.js";
 import {
@@ -22,9 +23,12 @@ import {
   getById,
   getMembers,
   deleteMember,
+  updateMemberStatus,
+  resetMemberPassword,
   createMemberInvitation,
   getInvitations,
   deleteInvitation,
+  resendMemberInvitation,
   activate,
 } from "./workspace.controller.js";
 
@@ -43,6 +47,13 @@ const validateWorkspaceId = (req, res, next) => {
   return next();
 };
 
+const validateObjectIdParam = (paramName, message) => (req, res, next) => {
+  if (!/^[a-f\d]{24}$/i.test(req.params[paramName] || "")) {
+    return res.status(400).json({ success: false, message });
+  }
+  return next();
+};
+
 router.post("/", auth, workspaceCreationLimiter, validate(createWorkspaceSchema), create);
 router.get("/", auth, list);
 
@@ -53,9 +64,38 @@ router.delete(
   "/:workspaceId/members/:userId",
   auth,
   validateWorkspaceId,
+  validateObjectIdParam("userId", "Invalid user ID"),
   resolveWorkspaceMembership,
   requireWorkspaceRole(["owner", "admin"]),
   deleteMember
+);
+router.post(
+  "/:workspaceId/invitations/:invitationId/resend",
+  auth,
+  validateWorkspaceId,
+  validateObjectIdParam("invitationId", "Invalid invitation ID"),
+  resolveWorkspaceMembership,
+  requireWorkspaceRole(["owner", "admin"]),
+  resendMemberInvitation
+);
+router.patch(
+  "/:workspaceId/members/:userId/status",
+  auth,
+  validateWorkspaceId,
+  validateObjectIdParam("userId", "Invalid user ID"),
+  resolveWorkspaceMembership,
+  requireWorkspaceRole(["owner", "admin"]),
+  validate(z.object({ status: z.enum(["active", "paused"]) }).strict()),
+  updateMemberStatus
+);
+router.post(
+  "/:workspaceId/members/:userId/password-reset",
+  auth,
+  validateWorkspaceId,
+  validateObjectIdParam("userId", "Invalid user ID"),
+  resolveWorkspaceMembership,
+  requireWorkspaceRole(["owner", "admin"]),
+  resetMemberPassword
 );
 
 router.post(
@@ -80,6 +120,7 @@ router.delete(
   "/:workspaceId/invitations/:invitationId",
   auth,
   validateWorkspaceId,
+  validateObjectIdParam("invitationId", "Invalid invitation ID"),
   resolveWorkspaceMembership,
   requireWorkspaceRole(["owner", "admin"]),
   deleteInvitation

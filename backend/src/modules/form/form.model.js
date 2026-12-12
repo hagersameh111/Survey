@@ -169,6 +169,13 @@ const formSchema = new mongoose.Schema(
       index: true,
     },
 
+    folderId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Folder",
+      default: null,
+      index: true,
+    },
+
     // Team-workspace visibility. "shared" forms belong to `workspace` (see
     // workspace/workspace.model.js) even though `owner` keeps recording the
     // original creator for attribution. The private<->workspace invariant
