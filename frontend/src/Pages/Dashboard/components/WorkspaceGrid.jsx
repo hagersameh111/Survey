@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import WorkspaceContextMenu from "./WorkspaceContextMenu";
 import { formatDate } from "./formatDate";
 
-const WorkspaceGrid = ({ forms, onDelete, onDuplicate, onRename, onMove, onClose, onReopen }) => (
+const WorkspaceGrid = ({ forms, onDelete, onDuplicate, onRename, onMove, onClose, onReopen, showFolderName = false, folderNames = {} }) => (
   <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
     {forms.map((form) => (
       <div
@@ -20,10 +20,12 @@ const WorkspaceGrid = ({ forms, onDelete, onDuplicate, onRename, onMove, onClose
               onRename={() => onRename?.(form)}
               onDuplicate={() => onDuplicate(form)}
               onMove={() => onMove?.(form)}
+              onMoveWorkspace={() => onMove?.(form, "workspace")}
               onDelete={() => onDelete(form)}
             />
           </div>
           <h3 className="text-lg font-semibold text-text transition group-hover:text-primary">{form.title}</h3>
+          {showFolderName && <p className="mt-1 text-xs text-text-muted">{form.folderName || folderNames[form.folder] || (form.folder === "my-workspace" ? "Workspace Root" : form.folder || "Folder unavailable")}</p>}
           <p className="mt-1 text-xs text-text-muted">Last modified {formatDate(form.updatedAt)}</p>
         </div>
 

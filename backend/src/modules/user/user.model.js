@@ -38,6 +38,9 @@ const userSchema = new mongoose.Schema(
       select: false, // Exclude password from query results by default
     },
 
+    passwordResetTokenHash: { type: String, select: false, default: null },
+    passwordResetExpiresAt: { type: Date, select: false, default: null },
+
     avatar: {
       type: String,
       default: null,

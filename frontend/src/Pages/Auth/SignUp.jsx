@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { register } from "../../api/auth";
+import { useAuth } from "../../context/AuthContext";
 
 const SignUp = () => {
   const [name, setName] = useState("");
@@ -8,6 +9,7 @@ const SignUp = () => {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const navigate = useNavigate();
+  const { authenticate } = useAuth();
 
   const handleSignUp = async (e) => {
     e.preventDefault();
@@ -19,10 +21,9 @@ const SignUp = () => {
     const lastName = nameParts.length > 1 ? nameParts.slice(1).join(" ") : firstName;
 
     try {
-      await register({ firstName, lastName, email, password });
-
-      // Navigate to login on success
-      navigate("/");
+      const result = await register({ firstName, lastName, email, password });
+      authenticate(result.token, result.user);
+      navigate("/dashboard", { replace: true });
     } catch (err) {
       setError(err.response?.data?.message || err.message || "Signup failed");
     }
@@ -31,7 +32,7 @@ const SignUp = () => {
   return (
     <div className="mx-auto w-full max-w-md">
       <div className="mb-10 flex items-center gap-2">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary font-bold text-white">F</div>
+        <img src="/logoform.png" alt="" className="h-8 w-8 object-contain" />
         <span className="text-xl font-bold text-text">FormHub</span>
       </div>
 
@@ -78,6 +79,10 @@ const SignUp = () => {
           Sign Up
         </button>
       </form>
+      <p className="mt-6 text-center text-sm text-text-secondary">
+        Already have an account?{" "}
+        <Link to="/login" className="font-medium text-primary hover:underline">Log in</Link>
+      </p>
     </div>
   );
 };

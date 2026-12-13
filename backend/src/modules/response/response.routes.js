@@ -6,8 +6,9 @@ import {
   responseIdSchema,
   responseListQuerySchema,
   submitResponseSchema,
+  finishRatingSchema,
 } from "./response.validation.js";
-import { getById, list, submit } from "./response.controller.js";
+import { exportAll, getById, list, saveFinishRating, submit } from "./response.controller.js";
 
 const router = express.Router();
 
@@ -59,6 +60,13 @@ const validateResponseListQuery = (req, res, next) => {
   return next();
 };
 
+const validateWorkspaceQuery = (req, res, next) => {
+  if (req.query.workspaceId && req.query.workspaceId !== "personal" && !/^[a-f\d]{24}$/i.test(req.query.workspaceId)) {
+    return res.status(400).json({ success: false, message: "Invalid workspace ID" });
+  }
+  return next();
+};
+
 const readParticipantToken = (req, _res, next) => {
   req.participantToken = req.get("X-Participant-Token");
   return next();
@@ -73,9 +81,27 @@ const submissionMiddleware = [
 ];
 
 router.get(
+  "/:formId/responses/export",
+  auth,
+  validateFormId,
+  validateWorkspaceQuery,
+  exportAll
+);
+
+router.post(
+  "/:formId/responses/:responseId/finish-rating",
+  optionalAuth,
+  validateFormId,
+  validateResponseId,
+  validate(finishRatingSchema),
+  saveFinishRating
+);
+
+router.get(
   "/:formId/responses",
   auth,
   validateFormId,
+  validateWorkspaceQuery,
   validateResponseListQuery,
   list
 );
@@ -84,6 +110,7 @@ router.get(
   "/:formId/responses/:responseId",
   auth,
   validateFormId,
+  validateWorkspaceQuery,
   validateResponseId,
   getById
 );
@@ -97,6 +124,14 @@ export const publicSubmissionRoutes = express.Router();
 publicSubmissionRoutes.post(
   "/:formId/responses",
   ...submissionMiddleware
+);
+publicSubmissionRoutes.post(
+  "/:formId/responses/:responseId/finish-rating",
+  optionalAuth,
+  validateFormId,
+  validateResponseId,
+  validate(finishRatingSchema),
+  saveFinishRating
 );
 
 export default router;

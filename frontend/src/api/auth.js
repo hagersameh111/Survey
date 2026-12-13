@@ -14,3 +14,8 @@ export const getCurrentUser = async () => {
   const { data } = await api.get("/auth/me");
   return data.data;
 };
+
+export const resetPassword = async ({ token, password }) => {
+  const { data } = await api.post("/auth/reset-password", { token, password });
+  return data;
+};

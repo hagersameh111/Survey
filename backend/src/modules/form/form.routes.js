@@ -1,7 +1,10 @@
 import express from "express";
+import { z } from "zod";
 import {
   create,
   close,
+  pause,
+  resume,
   duplicate,
   getById,
   getAll,
@@ -15,6 +18,8 @@ import {
   remove,
   getFolders,
   getResponseStats,
+  move,
+  createFolder,
 } from "./form.controller.js";
 
 import { auth } from "../../middlewares/auth.middleware.js";
@@ -45,9 +50,17 @@ const validateFormId = (req, res, next) => {
   return next();
 };
 
-router.get("/", auth, getAll);
-router.get("/folders", auth, getFolders);
-router.get("/stats/responses", auth, getResponseStats);
+const validateWorkspaceQuery = (req, res, next) => {
+  if (req.query.workspaceId && !/^[a-f\d]{24}$/i.test(req.query.workspaceId)) {
+    return res.status(400).json({ success: false, message: "Invalid workspace ID" });
+  }
+  return next();
+};
+
+router.get("/", auth, validateWorkspaceQuery, getAll);
+router.get("/folders", auth, validateWorkspaceQuery, getFolders);
+router.post("/folders", auth, validate(z.object({ name: z.string().trim().min(1).max(100), workspaceId: z.string().regex(/^[a-f\d]{24}$/i).nullable().optional() }).strict()), createFolder);
+router.get("/stats/responses", auth, validateWorkspaceQuery, getResponseStats);
 
 router.post(
   "/",
@@ -75,6 +88,8 @@ router.patch(
   update
 );
 
+router.patch("/:formId/location", auth, validateFormId, validate(z.object({ workspaceId: z.string().nullable().optional(), folder: z.string().min(1).max(100).optional() }).strict()), move);
+
 router.post(
   "/:formId/pages",
   auth,
@@ -94,6 +109,8 @@ router.put(
 
 router.post("/:formId/publish", auth, validateFormId, publish);
 router.post("/:formId/close", auth, validateFormId, close);
+router.post("/:formId/pause", auth, validateFormId, pause);
+router.post("/:formId/resume", auth, validateFormId, resume);
 router.post("/:formId/reopen", auth, validateFormId, reopen);
 
 router.patch(

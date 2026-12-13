@@ -1,10 +1,10 @@
 import express from "express";
 
-import { register, login, getMe } from "./auth.controller.js";
+import { register, login, getMe, resetPassword } from "./auth.controller.js";
 
 import validate from "../../validations/validate.js";
 
-import { registerSchema, loginSchema } from "./auth.validation.js";
+import { registerSchema, loginSchema, passwordResetSchema } from "./auth.validation.js";
 
 import { auth } from "../../middlewares/auth.middleware.js";
 
@@ -27,5 +27,7 @@ router.get(
   auth,
   getMe
 );
+
+router.post("/reset-password", validate(passwordResetSchema), resetPassword);
 
 export default router;

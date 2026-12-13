@@ -1,9 +1,15 @@
 
+import dns from "node:dns";
+
+// Fix MongoDB SRV DNS resolution
+dns.setServers(["8.8.8.8", "1.1.1.1"]);
+
 import "dotenv/config";
 import app from "./src/app.js";
 import connectDB from "./src/config/db.js";
 
 const PORT = Number(process.env.PORT || 2000);
+const HOST = process.env.HOST || "0.0.0.0";
 
 const startServer = async () => {
   try {
@@ -21,8 +27,8 @@ const startServer = async () => {
 
     await connectDB();
 
-    const server = app.listen(PORT, "127.0.0.1", () => {
-      console.log(`Server is running on port ${PORT}`);
+    const server = app.listen(PORT, HOST, () => {
+      console.log(`Server is running on ${HOST}:${PORT}`);
     });
 
     server.on("error", (error) => {

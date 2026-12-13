@@ -1,6 +1,18 @@
 import User from "../user/user.model.js";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
+import { createHash } from "node:crypto";
+
+const createAuthToken = (user) => jwt.sign(
+  {
+    id: user._id,
+    role: user.role,
+  },
+  process.env.JWT_SECRET,
+  {
+    expiresIn: process.env.JWT_EXPIRES_IN,
+  }
+);
 
 export const registerUser = async (userData) => {
     const existingUser = await User.findOne({
@@ -18,7 +30,7 @@ export const registerUser = async (userData) => {
     });
     user.password = undefined; // Exclude password from the response
 
-    return user;
+    return { user, token: createAuthToken(user) };
 };
 
 export const loginUser = async (userData) => {
@@ -40,16 +52,7 @@ export const loginUser = async (userData) => {
     }
     user.password = undefined; // Exclude password from the response
     
-    const token = jwt.sign(
-  {
-    id: user._id,
-    role: user.role,
-  },
-  process.env.JWT_SECRET,
-  {
-    expiresIn: process.env.JWT_EXPIRES_IN,
-  }
-);
+    const token = createAuthToken(user);
 
 user.password = undefined;
 
@@ -57,4 +60,20 @@ return {
   user,
   token,
 };
+};
+
+export const resetPasswordWithToken = async ({ token, password }) => {
+  const tokenHash = createHash("sha256").update(token, "utf8").digest("hex");
+  const hashedPassword = await bcrypt.hash(password, 10);
+  const user = await User.findOneAndUpdate(
+    { passwordResetTokenHash: tokenHash, passwordResetExpiresAt: { $gt: new Date() } },
+    { $set: { password: hashedPassword, passwordResetTokenHash: null, passwordResetExpiresAt: null } },
+    { returnDocument: "after" }
+  );
+  if (!user) {
+    const error = new Error("Password reset link is invalid or expired");
+    error.statusCode = 400;
+    throw error;
+  }
+  return true;
 };

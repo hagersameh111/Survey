@@ -34,3 +34,8 @@ export const loginSchema = z.object({
     .string()
     .min(6, "Password must be at least 6 characters"),
 });
+
+export const passwordResetSchema = z.object({
+  token: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  password: z.string().min(8).max(100).regex(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)\S+$/),
+}).strict();

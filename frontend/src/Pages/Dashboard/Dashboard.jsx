@@ -8,7 +8,7 @@ const Dashboard = () => {
 
   return (
     <div className="flex min-w-0 flex-col gap-4 lg:flex-row lg:gap-6">
-      <Sidebar folders={folders} stats={stats} />
+      <Sidebar folders={folders} stats={stats} refreshFolders={refresh} />
       <main className="min-w-0 flex-1 rounded-2xl bg-surface p-4 shadow-sm sm:p-6 lg:p-8">
         <Outlet context={{ folders, refreshFolders: refresh }} />
       </main>

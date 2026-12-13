@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import mongoose from "mongoose";
 import Form from "./form.model.js";
+import Folder from "./folder.model.js";
 import Response from "../response/response.model.js";
 import ParticipantToken from "../response/participant-token.model.js";
 import {
@@ -148,8 +149,42 @@ const createFormError = (message, statusCode, reasonCode) => {
   return error;
 };
 
+const resolveFolder = async (userId, workspaceId, folderSlug, folderId) => {
+  const scope = workspaceId ? { workspace: workspaceId } : { owner: userId, workspace: null };
+  if (folderId) {
+    const record = await Folder.findById(folderId).select("_id slug workspace owner").lean();
+    const belongsToScope = record && (workspaceId
+      ? String(record.workspace) === String(workspaceId)
+      : !record.workspace && String(record.owner) === String(userId));
+    if (!belongsToScope) throw createFormError("Folder not found in this workspace", 404);
+    if (folderSlug && folderSlug !== record.slug) throw createFormError("Folder ID does not match the selected folder", 400);
+    return { folder: record.slug, folderId: record._id };
+  }
+  const folder = folderSlug || "my-workspace";
+  let record = folder === "my-workspace" ? null : await Folder.findOne({ ...scope, slug: folder }).select("_id slug workspace owner").lean();
+  if (folder !== "my-workspace" && !record) {
+    const legacyScope = workspaceId
+      ? { workspace: workspaceId, visibility: "shared" }
+      : { owner: userId, $or: [{ visibility: "private" }, { visibility: { $exists: false } }] };
+    if (await Form.exists({ ...legacyScope, folder })) {
+      const name = folder.split("-").map((part) => part ? `${part[0].toLocaleUpperCase()}${part.slice(1)}` : "").join(" ");
+      try {
+        record = await Folder.findOneAndUpdate(
+          { ...scope, slug: folder },
+          { $setOnInsert: { owner: userId, workspace: workspaceId || null, name, nameKey: name.toLocaleLowerCase(), slug: folder } },
+          { upsert: true, new: true, setDefaultsOnInsert: true }
+        ).select("_id slug workspace owner").lean();
+      } catch (error) {
+        if (error?.code !== 11000) throw error;
+        record = await Folder.findOne({ ...scope, slug: folder }).select("_id slug workspace owner").lean();
+      }
+    }
+  }
+  return { folder, folderId: record?._id || null };
+};
+
 export const createForm = async (userId, formData) => {
-  const { title, description, folder, visibility, workspaceId } = formData;
+  const { title, description, folder, folderId, visibility, workspaceId } = formData;
 
   let shortCodeLength = PLAN_LIMITS.free.shortCodeLength;
   let resolvedWorkspace = null;
@@ -180,12 +215,14 @@ export const createForm = async (userId, formData) => {
     shortCodeLength = PLAN_LIMITS[workspace.plan].shortCodeLength;
   }
 
+  const location = await resolveFolder(userId, resolvedWorkspace, folder, folderId);
+
   return createFormAtomicWithShortCode(
     {
       owner: userId,
       title,
       description,
-      folder: folder || "my-workspace",
+      ...location,
       status: "draft",
       visibility: resolvedVisibility,
       workspace: resolvedWorkspace,
@@ -239,7 +276,7 @@ export const duplicateForm = async (formId, userId) => {
 };
 
 export const getFormById = async (formId, userId) => {
-  const form = await Form.findOne({ _id: formId });
+  const form = await Form.findOne({ _id: formId }).populate("folderId", "name slug").lean();
 
   if (!form || !(await assertFormAccess(form, userId))) {
     throw new Error("Form not found");
@@ -322,11 +359,20 @@ export const deleteForm = async (formId, userId) => {
   }
 };
 
+const isSafeRedirectUrl = (value) => {
+  try {
+    const url = new URL(value);
+    return ["http:", "https:"].includes(url.protocol);
+  } catch { return false; }
+};
+
 const toPublicFormDto = (form) => ({
   _id: form._id.toString(),
   title: form.title,
   description: form.description,
   identityMode: getIdentityMode(form.settings?.identityMode),
+  status: form.status,
+  settings: structuredClone(form.settings?.toObject?.() ?? form.settings ?? {}),
   pages: [...form.pages]
     .sort((left, right) => left.order - right.order)
     .map((page) => ({
@@ -335,8 +381,15 @@ const toPublicFormDto = (form) => ({
       title: page.title,
       description: page.description,
       buttonText: page.buttonText,
+      config: structuredClone(page.config || {}),
       ratingRequired: page.ratingRequired,
-      nextForm: structuredClone(page.nextForm || {}),
+      nextForm: (() => {
+        const config = structuredClone(page.nextForm || {});
+        if (config.enabled && config.url && !isSafeRedirectUrl(config.url)) {
+          throw new Error("Published Form contains an invalid redirect URL");
+        }
+        return config;
+      })(),
       order: page.order,
       blocks: [...page.blocks]
         .sort((left, right) => left.order - right.order)
@@ -364,14 +417,24 @@ export const getPublicFormById = async (formId) => {
     !/^[a-f\d]{24}$/i.test(formId) ||
     !mongoose.isValidObjectId(formId)
   ) {
-    return null;
+    const error = new Error("Invalid form ID");
+    error.statusCode = 400;
+    throw error;
   }
 
-  const form = await Form.findOne({
-    _id: formId,
-    status: "published",
-    "access.type": "open",
-  });
+  const form = await Form.findById(formId);
+  if (!form) return null;
+  if (form.status !== "published") {
+    const messages = { draft: "This survey is not published", paused: "This survey is paused", closed: "This survey is closed", expired: "This survey has expired" };
+    const error = new Error(messages[form.status] || "This survey is unavailable");
+    error.statusCode = 403;
+    throw error;
+  }
+  if (form.access?.type !== "open") {
+    const error = new Error("This survey is not publicly accessible");
+    error.statusCode = 403;
+    throw error;
+  }
 
   return form ? toPublicFormDto(form) : null;
 };
@@ -392,13 +455,18 @@ export const listForms = async (
     }
 
     filter = { workspace: workspaceId, visibility: "shared" };
+  } else if (!visibility || visibility === "private") {
+    filter = { owner: userId, $or: [{ visibility: "private" }, { visibility: { $exists: false } }] };
   } else {
-    filter = { owner: userId, visibility: visibility || "private" };
+    filter = { owner: userId, visibility };
   }
 
   if (folder === "drafts") {
     filter.status = "draft";
-  } else if (folder && folder !== "my-workspace") {
+  } else {
+    filter.status = { $ne: "draft" };
+  }
+  if (folder && folder !== "drafts" && folder !== "my-workspace") {
     filter.folder = folder;
   }
 
@@ -409,10 +477,19 @@ export const listForms = async (
   }[sort] || "updatedAt";
   const sortOrder = order === "asc" ? 1 : -1;
 
-  return Form.find(filter)
+  const forms = await Form.find(filter)
     .select("-__v")
     .sort({ [sortField]: sortOrder })
+    .populate("folderId", "name slug")
     .lean();
+  const legacySlugs = [...new Set(forms.filter((form) => !form.folderId && form.folder && form.folder !== "my-workspace").map((form) => form.folder))];
+  const legacyFolderScope = workspaceId ? { workspace: workspaceId } : { owner: userId, workspace: null };
+  const legacyFolders = legacySlugs.length ? await Folder.find({ ...legacyFolderScope, slug: { $in: legacySlugs } }).select("name slug").lean() : [];
+  const legacyNames = new Map(legacyFolders.map((folder) => [folder.slug, folder.name]));
+  return forms.map((form) => ({
+    ...form,
+    folderName: form.folderId?.name || legacyNames.get(form.folder) || (form.folder === "my-workspace" ? "Workspace Root" : form.folder ? form.folder.split("-").map((part) => part ? `${part[0].toLocaleUpperCase()}${part.slice(1)}` : "").join(" ") : null),
+  }));
 };
 
 export const updateForm = async (formId, userId, formData) => {
@@ -433,7 +510,9 @@ export const updateForm = async (formId, userId, formData) => {
   }
 
   if (formData.folder !== undefined) {
-    form.folder = formData.folder;
+    const location = await resolveFolder(userId, form.visibility === "shared" ? form.workspace : null, formData.folder, formData.folderId);
+    form.folder = location.folder;
+    form.folderId = location.folderId;
   }
 
   if (formData.settings !== undefined) {
@@ -443,6 +522,47 @@ export const updateForm = async (formId, userId, formData) => {
   await saveForm(form);
 
   return form;
+};
+
+export const moveForm = async (formId, userId, { workspaceId, folder }) => {
+  if (folder !== undefined && (typeof folder !== "string" || !folder.trim() || folder.length > 100)) throw createFormError("Invalid folder", 400);
+  const initial = await Form.findById(formId);
+  if (!initial || !(await assertFormAccess(initial, userId))) throw createFormError("Form not found", 404);
+  const destination = workspaceId === undefined ? initial.workspace : (workspaceId || null);
+  if (destination && !(await hasActiveWorkspaceAccess(destination, userId))) throw createFormError("Workspace not found", 404);
+  if (!destination && String(initial.owner) !== String(userId)) throw createFormError("Only the form owner can move it to Personal", 403);
+  if (workspaceId !== undefined && destination) {
+    const subscription = await Subscription.findOne({ workspace: destination }).select("status").lean();
+    if (!subscription || subscription.status !== "active") throw createFormError("Destination workspace subscription is not active", 403);
+  }
+  const nextFolder = folder !== undefined ? folder.trim() : initial.folder || "my-workspace";
+  const folderLocation = await resolveFolder(userId, destination, nextFolder, undefined);
+  if (String(destination || "") === String(initial.workspace || "") && folder === undefined) return initial;
+
+  return runInMongoTransaction(async (session) => {
+    const criteria = initial.visibility === "shared" ? { workspace: initial.workspace, visibility: "shared" } : { owner: userId, visibility: "private" };
+    const coordinated = await coordinateFormWrite(formId, session, criteria);
+    if (!coordinated) throw createTransactionConflictError();
+    const isPublished = initial.status === "published";
+    const sourceWorkspace = initial.visibility === "shared" ? initial.workspace : null;
+    const targetWorkspace = destination || null;
+    if (String(sourceWorkspace || "") !== String(targetWorkspace || "") && isPublished) {
+      if (sourceWorkspace) await decrementWorkspaceCounter(sourceWorkspace, "activeSurveyCount", session);
+      else await decrementUserCounter(initial.owner, "activePrivateSurveyCount", session);
+      if (targetWorkspace) {
+        const subscription = await Subscription.findOne({ workspace: targetWorkspace }).session(session);
+        if (!subscription || subscription.status !== "active") throw createFormError("Destination workspace subscription is not active", 403);
+        const plan = await getWorkspacePlan(targetWorkspace);
+        if (!(await incrementWorkspaceCounter(targetWorkspace, "activeSurveyCount", PLAN_LIMITS[plan]?.maxActiveSurveys ?? 0, session))) throw createQuotaError();
+      } else if (!(await incrementUserCounter(initial.owner, "activePrivateSurveyCount", PRIVATE_SURVEY_LIMIT, session))) {
+        throw createPrivateQuotaError();
+      }
+    }
+    const updates = {};
+    if (workspaceId !== undefined) { updates.workspace = targetWorkspace; updates.visibility = targetWorkspace ? "shared" : "private"; }
+    if (folder !== undefined || workspaceId !== undefined) Object.assign(updates, folderLocation);
+    return Form.findOneAndUpdate({ _id: formId, ...criteria }, { $set: updates }, { new: true, session });
+  });
 };
 
 export const addPage = async (formId, userId, pageData) => {
@@ -708,6 +828,7 @@ export const saveBuilder = async (formId, userId, builderData) => {
     page.title = pageData.title || "";
     page.description = pageData.description || "";
     page.buttonText = pageData.buttonText || "";
+    page.config = pageData.config || {};
     page.ratingRequired = pageData.ratingRequired !== false;
     page.nextForm = pageData.nextForm || {};
 
@@ -1110,6 +1231,24 @@ export const closeForm = async (formId, userId) => {
   return form;
 };
 
+export const pauseForm = async (formId, userId) => {
+  const form = await Form.findOne({ _id: formId, owner: userId });
+  if (!form) throw new Error("Form not found");
+  if (form.status !== "published") throw new Error("Only published forms can be paused");
+  form.status = "paused";
+  await saveForm(form);
+  return form;
+};
+
+export const resumeForm = async (formId, userId) => {
+  const form = await Form.findOne({ _id: formId, owner: userId });
+  if (!form) throw new Error("Form not found");
+  if (form.status !== "paused") throw new Error("Only paused forms can be resumed");
+  form.status = "published";
+  await saveForm(form);
+  return form;
+};
+
 export const reopenForm = async (formId, userId) => {
   const form = await Form.findOne({ _id: formId });
 
@@ -1217,6 +1356,7 @@ export const updateFormAccess = async (formId, userId, accessData) => {
   if (accessData.type === "open") {
     form.access = {
       type: "open",
+      multipleUse: Boolean(accessData.multipleUse),
       codeHash: undefined,
     };
   } else {
@@ -1224,6 +1364,7 @@ export const updateFormAccess = async (formId, userId, accessData) => {
 
     form.access = {
       type: "code",
+      multipleUse: Boolean(accessData.multipleUse),
       codeHash,
     };
   }
