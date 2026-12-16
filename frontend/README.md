@@ -1,16 +1,9 @@
-# React + Vite
+# Survey frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+## Local development
 
-Currently, two official plugins are available:
+Copy `.env.example` to `.env`, install dependencies with `npm install`, and run `npm run dev` from this directory. Run the backend separately with `npm run dev` from `backend/`. Vite forwards `/api` and `/s/` requests to `VITE_BACKEND_URL` (default `http://127.0.0.1:2000`).
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Production connection
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+The frontend is a static Vercel app; its SPA rewrite does not proxy API requests. Set `VITE_API_URL` in the frontend build environment to the deployed API base URL ending in `/api/v1` (for example, `https://api.example.com/api/v1`). Set `CORS_ORIGIN` on the backend to the exact deployed frontend origin (for example, `https://survey.example.com`). The backend also needs `MONGO_URI` and `JWT_SECRET` configured in its runtime environment. Rebuild/redeploy the frontend after changing `VITE_API_URL`.

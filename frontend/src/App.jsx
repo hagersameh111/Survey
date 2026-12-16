@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import "./App.css";
+import { WorkspaceProvider } from "./context/WorkspaceContext.jsx";
 
 // 1. Auth & Layout Imports
 import AuthLayout from "./Pages/Auth/AuthLayout.jsx";
@@ -22,7 +23,8 @@ import UrlShortener from "./Pages/UrlShortener/UrlShortener.jsx";
 // 3. Form Builder & Preview Imports
 import FormBuilder from "./Pages/FormBuilder/FormBuilder.jsx";
 import PublicForm from "./Pages/PublicForm/PublicForm.jsx";
-import AccountSettings from "./Pages/Settings/AccountSettings.jsx";
+import AcceptInvitation from "./Pages/AcceptInvitation/AcceptInvitation.jsx";
+import AccountSettings, { WorkspaceMembers } from "./Pages/Settings/AccountSettings.jsx";
 import PricingCheckout from "./Pages/Settings/Pricingcheckout.jsx";
 import WorkspaceAdmin from "./Pages/Settings/Workspaceadmin.jsx";
 import { AuthProvider } from "./context/AuthContext.jsx";
@@ -34,6 +36,7 @@ const NotFound = () => (
 );
 
 const App = () => (
+  <WorkspaceProvider>
   <AuthProvider>
     <BrowserRouter>
       <Routes>
@@ -62,6 +65,7 @@ const App = () => (
 
         <Route path="/responses" element={<Responses />} />
         <Route path="/shortener" element={<UrlShortener />} />
+        <Route path="/members" element={<WorkspaceMembers />} />
         <Route path="/account-settings" element={<AccountSettings />} />
         <Route path="/admin" element={<WorkspaceAdmin />} />
       </Route>
@@ -73,11 +77,15 @@ const App = () => (
       {/* Live Form Preview */}
       <Route path="/view" element={<PublicForm />} />
 
+      {/* Workspace invitation acceptance */}
+      <Route path="/accept-invitation" element={<AcceptInvitation />} />
+
       {/* 404 Catch-all */}
       <Route path="*" element={<NotFound />} />
       </Routes>
     </BrowserRouter>
-  </AuthProvider>
+   </AuthProvider>
+</WorkspaceProvider>
 );
 
 export default App;
